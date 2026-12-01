@@ -66,7 +66,16 @@ function asignar(){const out={},libre={};
   return out}
 
 // ---------- render ----------
-function render(){res=asignar();renderKpis();renderListA();renderEdA();renderRes();renderEmp();renderSeg()}
+// Se recalcula todo, pero solo se pinta la pestaña visible; las demás se pintan al entrar en ellas
+const VISTAS={alumnos:()=>{renderListA();renderEdA()},asignacion:()=>renderRes(),empresas:()=>renderEmp(),seguimiento:()=>renderSeg()};
+let sucias=new Set(Object.keys(VISTAS));
+const vistaActual=()=>{const h=(location.hash||'#alumnos').slice(1);return h in VISTAS||['visitas','mapa'].includes(h)?h:'alumnos'};
+function pintarVista(){const v=vistaActual();if(sucias.has(v)){sucias.delete(v);VISTAS[v]()}
+  if(v!=='seguimiento'){const b=$('#bS');if(b){const n=segAvisos().length;b.textContent=n||'';b.className=n?'r':''}}}
+let pintable=false,difT=0;
+// Repinta la pestaña de detrás cuando el navegador queda libre (para que lo que tocas reaccione al instante)
+function renderDiferido(){clearTimeout(difT);difT=setTimeout(()=>{(window.requestIdleCallback||(f=>setTimeout(f,0)))(()=>render(),{timeout:400})},30)}
+function render(){res=asignar();renderKpis();sucias=new Set(Object.keys(VISTAS));pintable=true;pintarVista()}
 function renderKpis(){const al=Object.values(S.alu),act=al.filter(a=>a.estado==='realiza'),r=Object.entries(res);
   const sinPref=act.filter(a=>!(a.prefs||[]).length).length,sin=r.filter(([id,x])=>!x.emp&&(S.alu[id].prefs||[]).length).length,uno=r.filter(([,x])=>x.rank===0).length;
   const disp=demanda().filter(d=>d.fuera.length).length;
@@ -164,7 +173,6 @@ function openE(id){selE=id;const e=S.emp[id];if(!e)return;setTimeout(()=>kmCentr
   <h3>Personas de contacto y tutores de empresa</h3><div id="cts">${(e.contactos||[]).map((c,i)=>`<div class="contact">${['nombre','rol','telefono','email'].map(k=>`<label>${{nombre:'Nombre',rol:'Cargo / rol (p. ej. tutor)',telefono:'Teléfono',email:'Email'}[k]}<input data-c="${i}" data-ck="${k}" value="${esc(c[k])}"></label>`).join('')}<div style="align-self:end"><button class="sec" data-cdel="${i}">Quitar</button></div></div>`).join('')}</div>
   <div class="row" style="margin-top:8px"><button class="sec" id="addC">+ Contacto</button><span style="flex:1"></span><button class="danger" id="delE">Eliminar empresa</button></div>`;
   $('#ov').classList.add('on')}
-function openMsg(title,html,ok){$('#ovc').innerHTML=`<h2>${title}</h2>${html}<div class="row" style="justify-content:flex-end;margin-top:16px"><button class="sec" id="closeOv">Cancelar</button><button id="okOv">Restaurar</button></div>`;$('#ov').classList.add('on');$('#okOv').onclick=()=>{$('#ov').classList.remove('on');ok()}}
 function closeE(){$('#ov').classList.remove('on');selE=null;selSeg=null;msgCtx=null;render()}
 
 function openCampos(){$('#ovc').innerHTML=`<div class="row" style="justify-content:space-between"><h2 style="margin:0">Campos personalizados</h2><button class="sec" id="closeOv">Cerrar</button></div>
@@ -236,7 +244,7 @@ document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&$('#ov').classLis
 
 function route(){const h=(location.hash||'#alumnos').slice(1);const v=['alumnos','asignacion','empresas','seguimiento','visitas','mapa'].includes(h)?h:'alumnos';$('#kpis').style.display=v==='mapa'||v==='seguimiento'||v==='visitas'?'none':'';
   document.querySelectorAll('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));
-  document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.hash==='#'+v));$('#ptitle').textContent={alumnos:'Alumnos',asignacion:'Asignación',empresas:'Empresas',seguimiento:'Seguimiento',visitas:'Visitas',mapa:'Mapa'}[v];$('#psub').textContent={visitas:'Planifica las visitas a empresas en el menor número de días.',alumnos:'Ficha de cada alumno: si hace la FCT, turno y sus preferencias de empresa.',asignacion:'Reparto automático según las preferencias, con ajustes manuales.',empresas:'Base de datos de empresas colaboradoras, conciertos y contactos.',seguimiento:'Horas, diarios, cuestionarios y contactos con las empresas durante las prácticas.',mapa:'Dónde vive cada alumno y dónde están las empresas que ha pedido.'}[v];if(v==='mapa')setTimeout(abrirMapa,30)}
+  document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.hash==='#'+v));$('#ptitle').textContent={alumnos:'Alumnos',asignacion:'Asignación',empresas:'Empresas',seguimiento:'Seguimiento',visitas:'Visitas',mapa:'Mapa'}[v];$('#psub').textContent={visitas:'Planifica las visitas a empresas en el menor número de días.',alumnos:'Ficha de cada alumno: si hace la FCT, turno y sus preferencias de empresa.',asignacion:'Reparto automático según las preferencias, con ajustes manuales.',empresas:'Base de datos de empresas colaboradoras, conciertos y contactos.',seguimiento:'Horas, diarios, cuestionarios y contactos con las empresas durante las prácticas.',mapa:'Dónde vive cada alumno y dónde están las empresas que ha pedido.'}[v];if(v==='mapa')setTimeout(abrirMapa,30);if(pintable)pintarVista()}
 addEventListener('hashchange',route);route();
 
 // ---------- utilidades ----------
@@ -518,6 +526,11 @@ function openMensaje(id,pid){const a=S.alu[id];const P=plantillas();const p=P.fi
   <p class="note">Se abre en tu correo con todo relleno; lo revisas y lo envías tú. Correo configurado: <b>${{mailto:'app de correo del dispositivo',outlook:'Outlook web (Microsoft 365)',gmail:'Gmail'}[S.aj.correo||'mailto']}</b>.</p>`;
   $('#ov').classList.add('on');$('#ov').scrollTop=0}
 function logMsg(tipo){if(!$('#mLog')?.checked||!msgCtx)return;const s=segDe(S.alu[msgCtx.id]);s.contactos.push({fecha:hoyISO(),tipo,con:msgCtx.p.para==='tutor'?'Tutor de empresa':'Alumno',notas:'Mensaje: '+($('#mAs').value||msgCtx.p.nombre)});save('alumnos',msgCtx.id)}
+// Enlace para abrir un correo ya redactado en el programa elegido (no envía nada)
+function urlCorreo({to='',bcc='',asunto='',cuerpo=''}){const E=encodeURIComponent,c=S.aj.correo||'mailto';
+  if(c==='outlook')return`https://outlook.office.com/mail/deeplink/compose?${to?'to='+E(to)+'&':''}${bcc?'bcc='+E(bcc)+'&':''}subject=${E(asunto)}&body=${E(cuerpo)}`;
+  if(c==='gmail')return`https://mail.google.com/mail/?view=cm&fs=1${to?'&to='+E(to):''}${bcc?'&bcc='+E(bcc):''}&su=${E(asunto)}&body=${E(cuerpo)}`;
+  return`mailto:${E(to)}?${bcc?'bcc='+E(bcc)+'&':''}subject=${E(asunto)}&body=${E(cuerpo)}`}
 function abrirURL(u){const a=document.createElement('a');a.href=u;if(!u.startsWith('mailto:'))a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove()}
 function openPlantillas(){const P=JSON.parse(JSON.stringify(plantillas()));
   const draw=()=>{$('#ovc').innerHTML=`<div class="row" style="justify-content:space-between"><h2 style="margin:0">Plantillas de mensajes</h2><button class="sec" id="plDone">Guardar y volver</button></div>
@@ -538,8 +551,7 @@ document.addEventListener('click',async ev=>{const t=ev.target.closest('#mMail,#
   if(t.dataset.backseg){msgCtx=null;openSeg(t.dataset.backseg);return}
   if(t.id==='mPlants')return openPlantillas();
   const to=$('#mTo').value.trim(),as=$('#mAs').value,tx=$('#mTx').value,E=encodeURIComponent;
-  if(t.id==='mMail'){if(!to)return toast('Falta el email del destinatario');const c=S.aj.correo||'mailto';
-    abrirURL(c==='outlook'?`https://outlook.office.com/mail/deeplink/compose?to=${E(to)}&subject=${E(as)}&body=${E(tx)}`:c==='gmail'?`https://mail.google.com/mail/?view=cm&fs=1&to=${E(to)}&su=${E(as)}&body=${E(tx)}`:`mailto:${E(to)}?subject=${E(as)}&body=${E(tx)}`);logMsg('Email')}
+  if(t.id==='mMail'){if(!to)return toast('Falta el email del destinatario');abrirURL(urlCorreo({to,asunto:as,cuerpo:tx}));logMsg('Email')}
   if(t.id==='mWA'){const n=telWA($('#mTel').value);if(!n)return toast('Falta el teléfono');abrirURL(`https://wa.me/${n}?text=${E(tx)}`);logMsg('WhatsApp')}
   if(t.id==='mCopy'){try{await navigator.clipboard.writeText(as?as+'\n\n'+tx:tx);toast('Texto copiado')}catch{toast('No se pudo copiar')}}});
 if('serviceWorker'in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
@@ -595,18 +607,28 @@ document.addEventListener('click',ev=>{const t=ev.target.closest('[data-gdtutor]
 // ---------- GDCAN: conciertos, alumnado, Seguridad Social, avisos y horas ----------
 const nCif=s=>GEO.norm(s||'').replace(/[^a-z0-9]/g,'');
 const tkE=s=>tokens((s||'').split('/')[0]).split(' ').filter(w=>!/^(sa|sl|slu|sau|slp|sll|sc|scl|sociedad|limitada|anonima|de|del|la|las|los|y)$/.test(w)).join(' ');
-function gdConc(e){const L=S.gdx?.conciertos?.lista;if(!L||!e)return null;const c=nCif(e.nif);
-  let m=c?L.filter(x=>nCif(x.cif)===c):[];if(!m.length){const n=tkE(e.nombre);if(n)m=L.filter(x=>tkE(x.empresa)===n)}
+// Índices de los listados de GDCAN: se construyen una vez por cada carga de datos (antes se recorrían miles de filas en cada repintado)
+let gdIdx=null;
+function gdI(){const lp=S.gdx?.empresasLP?.lista,cc=S.gdx?.conciertos?.lista;if(gdIdx&&gdIdx.lp===lp&&gdIdx.cc===cc)return gdIdx;
+  const push=(M,k,x)=>{if(!k)return;const a=M.get(k);a?a.push(x):M.set(k,[x])};const lpNif=new Map(),lpPal=[],ccNif=new Map(),ccTk=new Map();
+  for(const x of lp||[]){push(lpNif,nCif(x.nif),x);lpPal.push([x,new Set(palabras(x.nombre))])}
+  for(const x of cc||[]){push(ccNif,nCif(x.cif),x);push(ccTk,tkE(x.empresa),x)}
+  return gdIdx={lp,cc,lpNif,lpPal,ccNif,ccTk,mLP:new Map(),mC:new Map()}}
+const claveE=e=>(e.nif||'')+'|'+(e.nombre||'');
+function gdConc(e){if(!S.gdx?.conciertos?.lista||!e)return null;const I=gdI(),k=claveE(e);if(I.mC.has(k))return I.mC.get(k);const r=gdConcCalc(e,I);I.mC.set(k,r);return r}
+function gdConcCalc(e,I){const c=nCif(e.nif);
+  let m=c?I.ccNif.get(c)||[]:[];if(!m.length){const n=tkE(e.nombre);if(n)m=I.ccTk.get(n)||[]}
   if(!m.length)return null;const r=x=>({si:0,tramite:1,cad:2}[concK(x)]??3);
   return[...m].sort((a,b)=>r(a)-r(b)||(b.caducidad||'').localeCompare(a.caducidad||''))[0]}
 // Empresas y sedes de La Palma (GDCAN, listado de empresas): estado del concierto con el centro
 const GEN=/^(instalaciones|instalacion|electricas|electrica|electricidad|electricos|servicios|sociedad|limitada|anonima|canarias|palma|grupo|hotel|empresa|santa|cruz|oficina|central)$/;
 const palabras=s=>tokens(s).split(' ').filter(w=>w.length>=4&&!GEN.test(w)&&!/^(sa|sl|slu|sau|slp)$/.test(w));
-function gdLP(e){const L=S.gdx?.empresasLP?.lista;if(!L||!e)return null;const c=nCif(e.nif);let m=c?L.filter(x=>nCif(x.nif)===c):[];
-  if(!m.length){const w=palabras((e.nombre||'').split('/')[0]);if(!w.length)return null;m=L.filter(x=>{const g=new Set(palabras(x.nombre));return w.every(p=>g.has(p))});
+function gdLP(e){if(!S.gdx?.empresasLP?.lista||!e)return null;const I=gdI(),k=claveE(e);if(I.mLP.has(k))return I.mLP.get(k);const r=gdLPCalc(e,I);I.mLP.set(k,r);return r}
+function gdLPCalc(e,I){const c=nCif(e.nif);let m=c?I.lpNif.get(c)||[]:[];
+  if(!m.length){const w=palabras((e.nombre||'').split('/')[0]);if(!w.length)return null;m=I.lpPal.filter(([,g])=>w.every(p=>g.has(p))).map(([x])=>x);
     if(new Set(m.map(x=>nCif(x.nif))).size!==1)return null}
   if(!m.length)return null;const okM=x=>/^[^\s@,;]+@[^\s@,;]+\.[a-z]{2,}$/i.test(x||'');return{nif:m[0].nif,nombre:m[0].nombre,sedes:m.map(x=>x.mun).filter(Boolean),vig:m.some(x=>x.vig),tram:m.some(x=>x.tram),emails:[...new Set(m.map(x=>(x.email||'').trim().toLowerCase()).filter(okM))],tels:[...new Set(m.map(x=>x.tel).filter(Boolean))]}}
-const gdConcCif=cif=>{const L=S.gdx?.conciertos?.lista,c=nCif(cif);return L&&c?L.filter(x=>nCif(x.cif)===c).sort((a,b)=>(b.caducidad||'').localeCompare(a.caducidad||''))[0]||null:null};
+const gdConcCif=cif=>{const c=nCif(cif);return S.gdx?.conciertos?.lista&&c?[...(gdI().ccNif.get(c)||[])].sort((a,b)=>(b.caducidad||'').localeCompare(a.caducidad||''))[0]||null:null};
 function concK(g){const n=GEO.norm(g.estado||'');if(/caduc/.test(n))return'cad';if(/tramite|solicit|pendiente|firma/.test(n))return'tramite';if(/vigente|activo|firmado|aprobado/.test(n))return'si';return null}
 function gdConcHTML(e){const lp=gdLP(e);if(lp){const g=gdConcCif(lp.nif)||gdConc(e);return`<p class="info" style="margin:10px 0 0">GDCAN (La Palma): <b>${lp.vig?'concierto vigente con el centro':lp.tram?'concierto en trámite con el centro':'sin concierto con el centro'}</b>${lp.vig&&g?.caducidad?' · caduca '+fmtD(g.caducidad):''} · ${esc(lp.nombre||'')}${lp.nif?' · CIF '+esc(lp.nif):''}<br><small class="note">Este dato manda sobre el estado que pongas a mano.</small></p>`}
   const g=gdConc(e);if(!S.gdx?.conciertos)return'';
@@ -860,8 +882,8 @@ document.addEventListener('click',ev=>{const t=ev.target.closest('#docA,#docMail
   if(t.dataset.dreqdel!=null){if(!t.dataset.ok){t.dataset.ok=1;t.textContent='¿Seguro?';return}const R=[...docReq()];R.splice(+t.dataset.dreqdel,1);S.aj.docReq=R;saveCfg('ajustes',S.aj);openDocs();return}
   const E=correosPend();if(!E.length)return toast('Los pendientes no tienen email en su ficha');
   if(t.id==='docCopy'){navigator.clipboard?.writeText(E.join('; ')).then(()=>toast(E.length+' email(s) copiados'),()=>toast('No se pudo copiar'));return}
-  const p=plantillas().find(x=>x.id==='p7')||PLANT_DEF.find(x=>x.id==='p7'),as=p.asunto,tx=p.cuerpo.replace(/\{firma\}/g,firma()).replace(/\{nombre_alumno\}/g,'').replace(/\{[^}]+\}/g,''),c=S.aj.correo||'mailto',X=encodeURIComponent,bcc=E.join(',');
-  abrirURL(c==='outlook'?`https://outlook.office.com/mail/deeplink/compose?bcc=${X(bcc)}&subject=${X(as)}&body=${X(tx)}`:c==='gmail'?`https://mail.google.com/mail/?view=cm&fs=1&bcc=${X(bcc)}&su=${X(as)}&body=${X(tx)}`:`mailto:?bcc=${X(bcc)}&subject=${X(as)}&body=${X(tx)}`)});
+  const p=plantillas().find(x=>x.id==='p7')||PLANT_DEF.find(x=>x.id==='p7'),as=p.asunto,tx=p.cuerpo.replace(/\{firma\}/g,firma()).replace(/\{nombre_alumno\}/g,'').replace(/\{[^}]+\}/g,'');
+  abrirURL(urlCorreo({bcc:E.join(','),asunto:as,cuerpo:tx}))});
 
 // ---------- Lista para llamar a empresas: demanda por preferencia, contactos, plazas y respuesta ----------
 const LLAM_EST={'':'Sin llamar',pend:'Pendiente de respuesta',si:'Acepta',no:'No acepta'};
@@ -876,7 +898,7 @@ const nomC=n=>esc((n||'').split(',').reverse().join(' ').trim());
 function contactosHTML(e){const C=[...(e.contactos||[])];if(e.telefono&&!C.some(c=>c.telefono===e.telefono))C.push({nombre:'Centralita',telefono:e.telefono});
   if(!C.length)return'<span class="note">Sin contacto: añádelo en la ficha de la empresa.</span>';
   return C.map(c=>`<div class="llc"><b>${esc(c.nombre||'Contacto')}</b>${c.rol?' · '+esc(c.rol):''}${c.telefono?` · <a href="tel:${esc(String(c.telefono).replace(/\s/g,''))}">${esc(c.telefono)}</a>`:''}${c.email?` · <a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`:''}</div>`).join('')}
-function openLlamadas(){const L=listaLlamadas();const F=L.filter(x=>llFiltro==='todas'||llFiltro==='asig'&&x.asig.length||llFiltro==='primera'&&x.n1||(x.e.llamada?.estado||'')===(llFiltro==='sin'?'':llFiltro));
+function openLlamadas(){const sc=$('#ovc').scrollTop,L=listaLlamadas();const F=L.filter(x=>llFiltro==='todas'||llFiltro==='asig'&&x.asig.length||llFiltro==='primera'&&x.n1||(x.e.llamada?.estado||'')===(llFiltro==='sin'?'':llFiltro));
   const cuenta=k=>L.filter(x=>(x.e.llamada?.estado||'')===k).length;
   $('#ovc').innerHTML=`<div class="row" style="justify-content:space-between"><h2 style="margin:0">Llamadas a empresas</h2><button class="sec" id="closeOv">Cerrar</button></div>
   <p class="note">Primero las empresas con alumnado asignado en el reparto actual (de más a menos); después, el resto de empresas activas que alguien ha pedido, de más a menos 1ª opciones. Apunta las plazas que te confirmen: el reparto automático las usa al momento.</p>
@@ -893,13 +915,15 @@ function openLlamadas(){const L=listaLlamadas();const F=L.filter(x=>llFiltro==='
         <label>Respuesta<select data-llest="${x.id}">${Object.entries(LLAM_EST).map(([k,t])=>`<option value="${k}"${(ll.estado||'')===k?' selected':''}>${t}</option>`).join('')}</select></label>
         <label class="llnota">Nota<input data-llnota="${x.id}" value="${esc(ll.nota||'')}" placeholder="p. ej. llamar el lunes a partir de las 10"></label>
         ${falta?`<p class="note bad" style="grid-column:1/-1;margin:0">${x.asig.length>+pl?`Tiene ${x.asig.length} asignado(s) y acepta ${pl}: el reparto moverá a ${x.asig.length-pl}.`:`Le piden ${x.n1} en 1ª opción y acepta ${pl}: ${x.n1-pl} no podrán ir a su 1ª opción.`}</p>`:''}${ll.fecha?`<p class="note" style="grid-column:1/-1;margin:0">Última anotación: ${fmtD(ll.fecha)}</p>`:''}</div></div></div>`}).join('')||'<p class="note">No hay empresas con ese filtro.</p>'}</div>`;
-  $('#ov').classList.add('on')}
+  $('#ov').classList.add('on');$('#ovc').scrollTop=sc}
 document.addEventListener('change',ev=>{const t=ev.target;
   if(t.id==='llF'){llFiltro=t.value;openLlamadas();return}
   const id=t.dataset.llpl||t.dataset.llest||t.dataset.llnota;if(!id||!S.emp[id])return;const e=S.emp[id];
   if(t.dataset.llpl){e.plazas=t.value===''?null:Math.max(0,+t.value);}
   else{e.llamada={...(e.llamada||{})};if(t.dataset.llest){e.llamada.estado=t.value;if(t.value==='no'&&!(e.plazas===0))e.plazas=0}else e.llamada.nota=t.value.trim()}
-  (e.llamada??={}).fecha=hoyISO();save('empresas',id);render();openLlamadas()});
+  (e.llamada??={}).fecha=hoyISO();save('empresas',id);
+  if(t.dataset.llnota)return; // una nota no cambia el reparto: solo se guarda
+  res=asignar();openLlamadas();renderDiferido()});
 document.addEventListener('click',ev=>{const t=ev.target.closest('#callL,#llCsv');if(!t)return;if(t.id==='callL')return openLlamadas();
   const L=listaLlamadas(),q=v=>{let s=String(v??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return'"'+s.replace(/"/g,'""')+'"'};
   const filas=[['Empresa','Asignados','Alumnado asignado','1ª opción','Total','Alumnado 1ª opción','Alumnado 2ª-5ª','Contactos','Plazas que acepta','Respuesta','Nota']].concat(L.map(x=>[x.e.nombre,x.asig.length,x.asig.map(a=>S.alu[a].nombre).join('; '),x.n1,x.tot,x.r[0].map(a=>S.alu[a].nombre).join('; '),x.r.slice(1).flatMap((l,k)=>l.map(a=>S.alu[a].nombre+' ('+(k+2)+'ª)')).join('; '),
