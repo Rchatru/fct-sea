@@ -698,8 +698,16 @@ const toMin=t=>{const[h,m]=(t||'0:0').split(':').map(Number);return h*60+(m||0)}
 const deMin=m=>String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(Math.round(m%60)).padStart(2,'0');
 function V(){const v=S.aj.visitas??={};v.salida??='08:30';v.fin??='13:30';v.svc??=30;v.ini??='cifp';v.vue??='cifp';
   if(!v.rondas){v.rondas={r1:{nombre:'Ronda 1',sel:v.sel||null,dias:(v.plan||[]).map((d,i)=>({paradas:d.paradas,horas:{},fecha:v.fechas?.[i]||''}))}};v.actual='r1';delete v.plan;delete v.sel;delete v.fechas}
+  for(const r of Object.values(v.rondas)){if(!r.excl){r.excl=[];r.extra=[];delete r.sel}} // antes la lista se congelaba la 1ª vez
   if(!v.rondas[v.actual])v.actual=Object.keys(v.rondas)[0];return v}
 const RD=()=>{const v=V();return v.rondas[v.actual]};
+// Empresas de la ronda = las que tienen alumnado asignado AHORA (menos las que desmarques) + las que añadas a mano
+function selDe(r){const EM=visEmpresas(),s=new Set([...EM.keys()].filter(e=>!r.excl.includes(e)));for(const e of r.extra)if(S.emp[e])s.add(e);return[...s]}
+function incluir(r,e){r.excl=r.excl.filter(x=>x!==e);if(!visEmpresas().has(e)&&!r.extra.includes(e))r.extra.push(e)}
+function excluir(r,e){r.extra=r.extra.filter(x=>x!==e);if(visEmpresas().has(e)&&!r.excl.includes(e))r.excl.push(e);quitaDeDias(r,e)}
+// Si una empresa deja de estar en la ronda (p. ej. ya no tiene alumnos), sale también de los días
+function sincronizaDias(r){const s=new Set(selDe(r)),fuera=[];for(const d of r.dias)for(const e of[...d.paradas])if(!s.has(e)){fuera.push(e);quitaDeDias(r,e)}
+  if(fuera.length){r.dias=r.dias.filter(d=>d.paradas.length);guardaV()}return fuera}
 const guardaV=()=>saveCfg('ajustes',S.aj);
 function visEmpresas(){const m=new Map();for(const[aid,a]of sortedAlu()){if(a.estado!=='realiza')continue;const e=res[aid]?.emp;if(!e||!S.emp[e])continue;if(!m.has(e))m.set(e,[]);m.get(e).push(aid)}return m}
 function ultimaVisita(als){let u='';for(const aid of als||[])for(const c of segDe(S.alu[aid]).contactos)if(c.tipo==='Visita'&&c.fecha>u)u=c.fecha;return u}
@@ -740,13 +748,13 @@ function planificar(M,n,svc,max,o=0,dd=0){const T=M.T,ct=r=>{let t=T[o][r[0]];fo
       for(const p of R[x]){const a=mejor(R[x].filter(q=>q!==p)),b=mejor([...R[y],p]);if(ct(b)<=max&&(a.length?ct(a):0)+ct(b)<ct(R[x])+ct(R[y])-1){R[x]=a;R[y]=b;mejora=true;break}}}
     R=R.filter(r=>r.length)}
   return R.sort((a,b)=>ct(b)-ct(a))}
-async function asegurarMatriz(forzar){const r=RD();const ids=[...new Set([...(r.sel||[]),...r.dias.flatMap(d=>d.paradas)])].filter(id=>S.emp[id]?.geo);if(casaOk())ids.push('@casa');
+async function asegurarMatriz(forzar){const r=RD();const ids=[...new Set([...selDe(r),...r.dias.flatMap(d=>d.paradas)])].filter(id=>S.emp[id]?.geo);if(casaOk())ids.push('@casa');
   const key=ids.map(id=>id+geoK(ptDe(id))).sort().join();if(!forzar&&r.M&&r.M.key===key)return true;if(!ids.length)return false;
   const q=[CENTRO,...ids.map(ptDe)].map(g=>g.lng.toFixed(5)+','+g.lat.toFixed(5)).join(';');
   try{const j=await(await fetch(`https://router.project-osrm.org/table/v1/driving/${q}?annotations=duration,distance`)).json();if(j.code!=='Ok')throw 0;
     const rd=x=>Math.round(x*10)/10;r.M={key,ids,T:j.durations.map(f=>f.map(x=>rd(x/60))),D:j.distances.map(f=>f.map(x=>rd(x/1000)))};guardaV();return true}
   catch{toast('No se pudo consultar el servicio de rutas. Prueba en un rato.');return false}}
-async function calcVisitas(){const v=V(),r=RD();const ids=(r.sel||[]).filter(id=>S.emp[id]?.geo);if(!ids.length){toast('No hay empresas ubicadas marcadas');return}
+async function calcVisitas(){const v=V(),r=RD();const ids=selDe(r).filter(id=>S.emp[id]?.geo);if(!ids.length){toast('No hay empresas ubicadas marcadas');return}
   vCalc=true;renderVisitas();
   if(await asegurarMatriz()){const M=r.M,ci=casaOk()?M.ids.indexOf('@casa')+1:-1,idx=[0,...ids.map(id=>M.ids.indexOf(id)+1),...(ci>0?[ci]:[])],sub={T:idx.map(i=>idx.map(j=>M.T[i][j]))};
     const ext=k=>v[k]==='casa'&&ci>0?ids.length+1:0;
@@ -756,9 +764,9 @@ async function calcVisitas(){const v=V(),r=RD();const ids=(r.sel||[]).filter(id=
 function abrirVisitas(){renderVisitas();setTimeout(async()=>{if(!window.L||!$('#vmap'))return;if(!vmap){vmap=L.map('vmap',{zoomSnap:.5}).setView([28.67,-17.86],10.5);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(vmap);vcapa=L.layerGroup().addTo(vmap)}vmap.invalidateSize();dibujarVisitas();
   if(RD().dias.length&&await asegurarMatriz()){renderVisitas();dibujarVisitas()}},50)}
-function renderVisitas(){const box=$('#visBox');if(!box)return;const v=V(),r=RD(),EM=visEmpresas();if(r.sel==null)r.sel=[...EM.keys()];
-  const sel=new Set(r.sel),ids=[...new Set([...EM.keys(),...r.sel])].filter(id=>S.emp[id]);const enDia=new Set(r.dias.flatMap(d=>d.paradas));
-  const sinGeo=ids.filter(id=>sel.has(id)&&!S.emp[id].geo),sueltas=r.sel.filter(id=>S.emp[id]&&!enDia.has(id)&&S.emp[id].geo);
+function renderVisitas(){const box=$('#visBox');if(!box)return;const v=V(),r=RD(),EM=visEmpresas();const fuera=sincronizaDias(r);if(fuera.length)setTimeout(()=>toast('Quitadas de los días (ya no tienen alumnado asignado): '+fuera.map(e=>S.emp[e]?.nombre||e).join(', ')),50);
+  const SEL=selDe(r),sel=new Set(SEL),ids=[...new Set([...EM.keys(),...SEL])].filter(id=>S.emp[id]);const enDia=new Set(r.dias.flatMap(d=>d.paradas));
+  const sinGeo=ids.filter(id=>sel.has(id)&&!S.emp[id].geo),sueltas=SEL.filter(id=>S.emp[id]&&!enDia.has(id)&&S.emp[id].geo);
   const fila=id=>{const e=S.emp[id],als=EM.get(id)||[],u=ultimaVisita(als),tur=[...new Set(als.map(a=>TURNO_A[S.alu[a].turno]).filter(x=>x&&x!=='Indiferente'))];
     return`<label class="vrow"><input type="checkbox" data-vsel="${id}"${sel.has(id)?' checked':''}><span><b>${esc(e.nombre)}</b><small>${esc(e.municipio||'')}${als.length?' · '+als.length+' alumno(s)':''}${tur.length?' · turno de '+esc(tur.join('/').toLowerCase()):''}${u?' · visitada '+fmtD(u):''}${e.geo?'':' · <span style="color:var(--bai)">sin ubicar</span>'}</small></span></label>`};
   const ops=Object.entries(v.rondas).map(([k,x])=>`<option value="${k}"${k===v.actual?' selected':''}>${esc(x.nombre)}</option>`).join('');
@@ -804,7 +812,7 @@ async function dibujarVisitas(){if(!vmap||!vcapa)return;vcapa.clearLayers();cons
     d.paradas.forEach((e,k)=>{const g=S.emp[e]?.geo;if(!g)return;enPlan.add(e);B.push([g.lat,g.lng]);L.marker([g.lat,g.lng],{icon:L.divIcon({className:'',html:`<div class="mk-p" style="background:${c}">${k+1}</div>`,iconSize:[28,28],iconAnchor:[14,14]})}).bindPopup(`<b>Día ${i+1} · ${k+1}</b><br>${esc(S.emp[e].nombre)}`).addTo(vcapa)});
     if(!pts.length)return;const line=L.polyline([[o.lat,o.lng],...pts.map(g=>[g.lat,g.lng]),[de.lat,de.lng]],{color:c,weight:3,opacity:.5,dashArray:'4 6'}).addTo(vcapa);
     rutaReal([o,...pts,de]).then(gj=>{if(gj&&vcapa.hasLayer(line)){vcapa.removeLayer(line);L.geoJSON(gj,{style:{color:c,weight:4,opacity:.8}}).addTo(vcapa)}})});
-  for(const e of r.sel||[]){const g=S.emp[e]?.geo;if(!g||enPlan.has(e))continue;B.push([g.lat,g.lng]);L.circleMarker([g.lat,g.lng],{radius:6,color:'#6c7280',fillOpacity:.6}).bindPopup(esc(S.emp[e].nombre)).addTo(vcapa)}
+  for(const e of selDe(r)){const g=S.emp[e]?.geo;if(!g||enPlan.has(e))continue;B.push([g.lat,g.lng]);L.circleMarker([g.lat,g.lng],{radius:6,color:'#6c7280',fillOpacity:.6}).bindPopup(esc(S.emp[e].nombre)).addTo(vcapa)}
   if(B.length>1)vmap.fitBounds(B,{padding:[30,30],maxZoom:13})}
 const rutaCache={};async function rutaReal(pts){const q=pts.map(g=>g.lng.toFixed(5)+','+g.lat.toFixed(5)).join(';');if(rutaCache[q])return rutaCache[q];
   try{const r=await(await fetch(`https://router.project-osrm.org/route/v1/driving/${q}?overview=full&geometries=geojson`)).json();if(r.code==='Ok')return rutaCache[q]=r.routes[0].geometry}catch{}return null}
@@ -812,13 +820,13 @@ const rutaCache={};async function rutaReal(pts){const q=pts.map(g=>g.lng.toFixed
 async function trasCambio(){const r=RD();r.dias=r.dias.filter(d=>d.paradas.length);guardaV();renderVisitas();dibujarVisitas();
   if(await asegurarMatriz()){renderVisitas();dibujarVisitas()}}
 function quitaDeDias(r,e){for(const d of r.dias){const k=d.paradas.indexOf(e);if(k>=0){d.paradas.splice(k,1);delete d.horas?.[e]}}}
-function moverA(r,e,dest,pos){quitaDeDias(r,e);if(dest==='x'){r.sel=r.sel.filter(x=>x!==e);return}if(dest==='s')return;
-  const j=+dest;if(!r.dias[j])r.dias[j]={paradas:[],horas:{},fecha:''};r.dias[j].horas??={};const P=r.dias[j].paradas;P.splice(pos==null?P.length:pos,0,e);if(!r.sel.includes(e))r.sel.push(e)}
+function moverA(r,e,dest,pos){quitaDeDias(r,e);if(dest==='x'){excluir(r,e);return}if(dest==='s')return;
+  const j=+dest;if(!r.dias[j])r.dias[j]={paradas:[],horas:{},fecha:''};r.dias[j].horas??={};const P=r.dias[j].paradas;P.splice(pos==null?P.length:pos,0,e);incluir(r,e)}
 document.addEventListener('change',ev=>{const t=ev.target;if(!t.closest('#visBox'))return;const v=V(),r=RD();
   if(t.id==='vRonda'){v.actual=t.value;guardaV();renderVisitas();dibujarVisitas();asegurarMatriz().then(ok=>{if(ok){renderVisitas();dibujarVisitas()}});return}
   if(t.id==='vNom'){r.nombre=t.value.trim()||r.nombre;guardaV();renderVisitas();return}
-  if(t.dataset.vsel){const e=t.dataset.vsel;if(t.checked){if(!r.sel.includes(e))r.sel.push(e)}else{r.sel=r.sel.filter(x=>x!==e);quitaDeDias(r,e)}trasCambio();return}
-  if(t.id==='vAdd'&&t.value){r.sel.push(t.value);trasCambio();return}
+  if(t.dataset.vsel){const e=t.dataset.vsel;t.checked?incluir(r,e):excluir(r,e);trasCambio();return}
+  if(t.id==='vAdd'&&t.value){incluir(r,t.value);trasCambio();return}
   if(t.dataset.vk){v[t.dataset.vk]=t.dataset.vk==='svc'?+t.value:t.value;guardaV();renderVisitas();dibujarVisitas();return}
   if(t.dataset.vext){const[i,k]=t.dataset.vext.split(':');r.dias[+i][k]=t.value;guardaV();renderVisitas();dibujarVisitas();return}
   if(t.dataset.vfecha!=null){r.dias[+t.dataset.vfecha].fecha=t.value;guardaV();return}
@@ -829,7 +837,7 @@ document.addEventListener('click',ev=>{const t=ev.target.closest('button');if(!t
   if(t.id==='vCasaOk'){const dir=$('#vCasaDir').value.trim(),mun=$('#vCasaMun').value.trim();if(!dir&&!mun){delete v.casa;v.ini=v.vue='cifp';guardaV();trasCambio();return}
     t.disabled=true;t.textContent='Ubicando…';GEO.geocode(GEO.limpiaEmpresa({direccion:dir,municipio:mun})).then(g=>{if(!g){toast('No encuentro esa dirección. Revisa calle y municipio.');renderVisitas();return}
       v.casa={dir,mun,lat:g.lat,lng:g.lng};guardaV();toast('Casa ubicada ('+(g.precision==='portal'?'portal exacto':g.precision)+')');trasCambio()}).catch(()=>{toast('No se pudo ubicar');renderVisitas()});return}
-  if(t.id==='vNueva'){const id='r'+Date.now().toString(36);v.rondas[id]={nombre:'Ronda '+(Object.keys(v.rondas).length+1),sel:null,dias:[]};v.actual=id;guardaV();renderVisitas();dibujarVisitas();return}
+  if(t.id==='vNueva'){const id='r'+Date.now().toString(36);v.rondas[id]={nombre:'Ronda '+(Object.keys(v.rondas).length+1),excl:[],extra:[],dias:[]};v.actual=id;guardaV();renderVisitas();dibujarVisitas();return}
   if(t.id==='vBorra'){if(t.dataset.ok){delete v.rondas[v.actual];v.actual=Object.keys(v.rondas)[0];guardaV();renderVisitas();dibujarVisitas()}else{t.dataset.ok=1;t.textContent='¿Seguro? Pulsa otra vez'}return}
   if(t.dataset.vup||t.dataset.vdn){const[i,k]=(t.dataset.vup||t.dataset.vdn).split(':').map(Number);const P=r.dias[i].paradas,j=t.dataset.vup?k-1:k+1;[P[k],P[j]]=[P[j],P[k]];trasCambio();return}
   if(t.dataset.vopt!=null){const d=r.dias[+t.dataset.vopt];if(!r.M){toast('Calculando tramos…');asegurarMatriz().then(ok=>ok&&t.click());return}d.paradas=optimizarDia(r,d);trasCambio();toast('Orden con menos tiempo de coche'+(Object.keys(d.horas||{}).length?' (respetando las horas acordadas)':''));return}
