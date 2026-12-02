@@ -403,8 +403,11 @@ document.addEventListener('change',ev=>{if(ev.target.id==='mSel'){M.sel=ev.targe
 const _render=render;render=function(){_render();if(map&&location.hash==='#mapa'&&!M.drag)dibujarMapa(false)};
 
 // ---------- seguimiento ----------
-const HITOS_DEF=[{id:'ini',label:'Inicial'},{id:'i1',label:'Intermedio 1'},{id:'i2',label:'Intermedio 2'},{id:'i3',label:'Intermedio 3'},{id:'i4',label:'Intermedio 4'},{id:'fin',label:'Final'}];
-const hitos=()=>HITOS_DEF.map(h=>({...h,fecha:(S.aj.hitos||{})[h.id]||''}));
+const HITOS_DEF=[{id:'ini',label:'Inicial'},{id:'i1',label:'Intermedio 1'},{id:'i2',label:'Intermedio 2'},{id:'fin',label:'Final'}];
+// Fecha de cada cuestionario: la más repetida entre las prácticas de GDCAN (son las mismas para todo el grupo); si no hay, la manual
+function fechasGd(){const c={};for(const id of Object.keys(S.alu)){const g=gdHitos(id);if(!g)continue;for(const[k,x]of Object.entries(g.A))if(x?.prevista){(c[k]??={})[x.prevista]=(c[k][x.prevista]||0)+1}}
+  return Object.fromEntries(Object.entries(c).map(([k,m])=>[k,Object.entries(m).sort((a,b)=>b[1]-a[1])[0][0]]))}
+const hitos=()=>{const g=fechasGd();return HITOS_DEF.map(h=>({...h,fecha:g[h.id]||(S.aj.hitos||{})[h.id]||'',gd:!!g[h.id]}))};
 const hoyISO=()=>new Date().toISOString().slice(0,10);
 const diasEntre=(a,b)=>Math.round((new Date(b)-new Date(a))/864e5);
 const segDe=a=>{a.seg??={};const s=a.seg;s.cuestA??={};s.cuestT??={};s.contactos??=[];return s};
@@ -420,7 +423,7 @@ function segAvisos(){const av=[...gdAvisos(),...gdAvisosPropios()];
   for(const[id,a]of sortedAlu()){if(a.estado!=='realiza')continue;const s=segDe(a),r=res[id];
     for(const h of hitosA(id)){if(estHito(hA(s,h),h)==='bad')av.push([id,`${a.nombre}: falta el cuestionario ${h.label.toLowerCase()} del alumno (vencía ${fmtD(h.fecha)})`]);
       if(estHito(hT(s,h),h)==='bad')av.push([id,`${a.nombre}: falta el seguimiento ${h.label.toLowerCase()} con el tutor de empresa${r?.emp?' ('+S.emp[r.emp]?.nombre+')':''}`])}
-    if(+s.porRellenar>0)av.push([id,`${a.nombre}: ${s.porRellenar} día(s) del diario sin rellenar`]);
+    if(porRellenar(id)>0)av.push([id,`${a.nombre}: ${porRellenar(id)} día(s) del diario sin rellenar`]);
     const ult=(s.contactos||[]).map(c=>c.fecha).sort().pop();if(S.aj.fechaInicio&&S.aj.fechaInicio<=hoyISO()){const ref=ult||S.aj.fechaInicio;const d=diasEntre(ref,hoyISO());if(d>=21)av.push([id,`${a.nombre}: ${ult?'hace '+d+' días del último contacto':'sin contactos registrados desde el inicio'}`])}}
   return av}
 function horasObj(){return +S.aj.horasObjetivo||0}
@@ -435,22 +438,22 @@ function renderSeg(){const box=$('#segBox');if(!box)return;const H=hitos();const
     return`<button class="scard" data-seg="${id}"><div class="sc-top"><b>${esc(a.nombre)}</b>${pend?`<span class="tag bad">${pend}</span>`:'<span class="tag ok">al día</span>'}</div>
       <small class="note">${e?esc(e.nombre):'Sin empresa asignada'}</small>
       ${gdDe(id)?`<div class="sc-row"><span>GDCAN</span><small>${gdResumen(gdDe(id))}</small></div>`:''}<div class="sc-row"><span>Horas</span><div class="bars" style="flex:1;width:auto"><i style="width:${pct}%;background:${pct>=100?'#0f7b0f':'#005fb8'}"></i></div><small>${hc}${obj?' / '+obj:''} h</small></div>
-      <div class="sc-row"><span>Alumno</span><div>${hitosA(id).map(h=>dot(estHito(hA(s,h),h),'',h.label)).join('')}</div>${+s.porRellenar?`<small style="color:var(--bai)">${s.porRellenar} d sin diario</small>`:''}</div>
+      <div class="sc-row"><span>Alumno</span><div>${hitosA(id).map(h=>dot(estHito(hA(s,h),h),'',h.label)).join('')}</div>${porRellenar(id)?`<small style="color:var(--bai)">${porRellenar(id)} d sin diario</small>`:''}</div>
       <div class="sc-row"><span>Tutor</span><div>${hitosA(id).map(h=>dot(estHito(hT(s,h),h),'',h.label)).join('')}</div><small class="note">${ult?'contacto '+fmtD(ult).slice(0,5):'sin contactos'}</small></div></button>`}).join('');
   box.innerHTML=gdBanner()+`<div class="segsum">
     <div class="kpi"><div class="ic ${avs.length?'c-r':'c-g'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 8v5M12 16.5v.01"/><circle cx="12" cy="12" r="9"/></svg></div><div class="t"><b>${avs.length}</b><span>cosas pendientes</span></div></div>
     <div class="kpi"><div class="ic c-g"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div><div class="t"><b>${hechos} / ${totQ}</b><span>cuestionarios de alumnos hechos</span></div></div></div>
-  <div class="card calstrip"><div class="row" style="justify-content:space-between;margin-bottom:8px"><b>Calendario</b><button class="ghost" id="segCal">${sinFechas?'Poner fechas y horas':'Editar'}</button></div>
+  <div class="card calstrip"><div class="row" style="justify-content:space-between;margin-bottom:8px"><b>Calendario</b><button class="ghost" id="segCal">${H.some(h=>h.gd)?'Horas mínimas':sinFechas?'Poner fechas y horas':'Editar'}</button></div>
     ${sinFechas?'<p class="note" style="margin:0">Aún no hay fechas límite. Ponlas para que la web te avise de lo que vence.</p>':`<div class="hitos">${H.map(h=>`<div class="hito ${h.fecha&&h.fecha<hoyISO()?'pas':''}"><small>${h.label.replace('Intermedio ','Int. ')}</small><b>${h.fecha?fmtD(h.fecha).slice(0,5):'—'}</b></div>`).join('')}</div>`}</div>
   ${avs.length?`<details class="card avbox" ${avs.length<=6?'open':''}><summary><b>Pendientes (${avs.length})</b></summary><ul class="avl2">${avs.map(([id,t])=>`<li>${id?`<a href="#seguimiento" data-segav="${esc(id)}">${esc(t)}</a>`:esc(t)}</li>`).join('')}</ul></details>`:''}
   <div class="scards">${cards||'<p class="note">Ningún alumno hará la FCT todavía.</p>'}</div>
-  <div class="segtbl"><div class="tbl scroll"><table><thead><tr><th>Alumno</th><th>Empresa · tutor</th><th>Horas</th><th class="n">Por rellenar</th><th>Anexos</th><th>Cuestionarios alumno</th><th>Seguimiento tutor</th><th>Último contacto</th></tr></thead><tbody>
+  <div class="segtbl"><div class="tbl scroll"><table><thead><tr><th>Alumno</th><th>Empresa · tutor</th><th>Horas</th><th class="n">Por rellenar</th><th>Anexo I firmado</th><th>Cuestionarios alumno</th><th>Seguimiento tutor</th><th>Último contacto</th></tr></thead><tbody>
   ${rows.map(([id,a])=>{const s=segDe(a),r=res[id],e=r?.emp&&S.emp[r.emp],hcG=gdDe(id)?.horasConf,tut=(e?.contactos||[]).find(c=>/tutor/i.test(c.rol))||(e?.contactos||[])[0];
     const hc=horasDe(id,s),pct=obj?Math.min(100,hc/obj*100):0;const ult=(s.contactos||[]).map(c=>c.fecha).sort().pop();
     return`<tr class="click" data-seg="${id}"><td>${esc(a.nombre)}</td><td>${e?esc(e.nombre):'<span class="note">sin asignar</span>'}${tut?.nombre?`<br><small class="note">${esc(tut.nombre)}</small>`:''}</td>
     <td class="nw">${obj?`<div class="bars" style="width:90px"><i style="width:${pct}%;background:${pct>=100?'#0f7b0f':'#005fb8'}"></i></div><small>${hc} / ${obj} h</small>`:`<small>${hc?hc+' h':'—'}</small>`}</td>
-    <td class="n">${+s.porRellenar?`<span class="tag bad">${s.porRellenar}</span>`:'<small class="note">—</small>'}</td>
-    <td class="nw"><span class="tag ${s.anexoI?'ok':''}">I</span> <span class="tag ${s.anexoII?'ok':''}">II</span></td>
+    <td class="n">${porRellenar(id)?`<span class="tag bad">${porRellenar(id)}</span>`:'<small class="note">—</small>'}</td>
+    <td class="nw"><span class="tag ${s.anexoIAlu?'ok':''}" title="Anexo I firmado por el alumno">Alumno</span> <span class="tag ${s.anexoIEmp?'ok':''}" title="Anexo I firmado por la empresa">Empresa</span></td>
     <td class="nw">${hitosA(id).map(h=>dot(estHito(hA(s,h),h),hA(s,h)&&fmtD(hA(s,h)),h.label)).join('')}</td>
     <td class="nw">${hitosA(id).map(h=>dot(estHito(hT(s,h),h),hT(s,h)&&fmtD(hT(s,h)),h.label)).join('')}</td>
     <td class="nw">${ult?`${fmtD(ult)}<br><small class="note">hace ${diasEntre(ult,hoyISO())} días</small>`:'<small class="note">—</small>'}</td></tr>`}).join('')||'<tr><td class="empty">Ningún alumno hará la FCT todavía.</td></tr>'}</tbody></table></div></div>
@@ -463,9 +466,10 @@ function openSeg(id){const a=S.alu[id];if(!a)return;const s=segDe(a),H=hitosA(id
   const tipos=['Llamada','Visita','Email','WhatsApp','Reunión','Otro'];
   $('#ovc').innerHTML=`<div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(a.nombre)}</h2><button class="sec" id="closeOv">Cerrar</button></div>
   <p class="info" style="margin-top:12px">${e?`<b>${esc(e.nombre)}</b> · ${esc((e.contactos||[]).map(c=>[c.nombre,c.rol,c.telefono,c.email].filter(Boolean).join(' · ')).join(' | ')||e.telefono||'sin contacto')}`:'Sin empresa asignada'}</p>
+  ${estadoPracticaHTML(id)}
   ${gdFichaHTML(id)}
-  <h3>Horas y asistencia</h3><div class="grid">${f('horasConf','Horas confirmadas en GDCAN')}${f('diasAsist','Días de asistencia')}${f('diasNoAsist','Días de no asistencia')}${f('porRellenar','Días del diario por rellenar')}${f('horario','Horario','text')}</div>
-  <div class="row" style="margin-top:10px;gap:16px"><label class="check"><input type="checkbox" data-sgc="anexoI"${s.anexoI?' checked':''}> Anexo I firmado</label><label class="check"><input type="checkbox" data-sgc="anexoII"${s.anexoII?' checked':''}> Anexo II</label></div>
+  <h3>Horas y asistencia <small class="note">(de GDCAN)</small></h3>${asistenciaHTML(id)}
+  <h3>Anexo I</h3><div class="row" style="gap:16px"><label class="check"><input type="checkbox" data-sgc="anexoIAlu"${s.anexoIAlu?' checked':''}> Firmado por el alumno</label><label class="check"><input type="checkbox" data-sgc="anexoIEmp"${s.anexoIEmp?' checked':''}> Firmado por la empresa</label></div>
   <h3>Cuestionarios del alumno</h3><div class="grid">${H.map(h=>`<label>${h.label}${h.fecha?` <small class="note">(límite ${fmtD(h.fecha)})</small>`:''}<div class="row" style="gap:6px;flex-wrap:nowrap"><input type="date" data-qa="${h.id}" value="${esc(hA(s,h))}" style="margin-top:6px"><button class="ghost" data-hoy="qa:${h.id}" style="margin-top:6px">Hoy</button></div>${h.gdA?'<small class="note">Hecho según GDCAN</small>':''}</label>`).join('')}</div>
   <label style="margin-top:12px">Diario de actividades: observaciones<textarea data-sg="diario">${esc(s.diario||'')}</textarea></label>
   <h3>Seguimiento con el tutor de empresa</h3><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(250px,1fr))">${H.map(h=>{const x=s.cuestT[h.id]||{};return`<div class="contact" style="grid-template-columns:1fr;margin:0"><label>${h.label}${h.fecha?` <small class="note">(límite ${fmtD(h.fecha)})</small>`:''}<div class="row" style="gap:6px;flex-wrap:nowrap"><input type="date" data-qt="${h.id}" value="${esc(x.fecha||h.gdT||'')}" style="margin-top:6px"><button class="ghost" data-hoy="qt:${h.id}" style="margin-top:6px">Hoy</button></div></label><label>Comentario<textarea data-qtc="${h.id}" style="min-height:52px">${esc(x.com||'')}</textarea></label></div>`}).join('')}</div>
@@ -475,9 +479,9 @@ function openSeg(id){const a=S.alu[id];if(!a)return;const s=segDe(a),H=hitosA(id
   <label style="margin-top:12px">Comentarios generales<textarea data-sg="comentarios">${esc(s.comentarios||'')}</textarea></label>`;
   $('#ov').classList.add('on')}
 let selSeg=null;
-function openCal(){const H=hitos();$('#ovc').innerHTML=`<div class="row" style="justify-content:space-between"><h2 style="margin:0">Calendario de seguimiento</h2><button class="sec" id="closeOv">Cerrar</button></div>
-  <p class="note">Fechas límite de cada cuestionario/seguimiento (las marca la Consejería o el centro). Sirven para los avisos y los colores.</p>
-  <div class="grid" style="margin-top:12px">${H.map(h=>`<label>${h.label}<input type="date" data-hito="${h.id}" value="${esc(h.fecha)}"></label>`).join('')}<label>Horas mínimas a completar<input type="number" id="horasObj" value="${esc(S.aj.horasObjetivo||'')}" placeholder="p. ej. 500"></label></div>`;$('#ov').classList.add('on')}
+function openCal(){const H=hitos(),gd=H.some(h=>h.gd);$('#ovc').innerHTML=`<div class="row" style="justify-content:space-between"><h2 style="margin:0">${gd?'Horas mínimas':'Calendario de seguimiento'}</h2><button class="sec" id="closeOv">Cerrar</button></div>
+  <p class="note">${gd?'Las fechas de los cuestionarios se toman de GDCAN. Aquí solo fijas las horas mínimas que debe completar cada alumno.':'Fechas límite de cada cuestionario (cuando haya prácticas en GDCAN se tomarán de allí). Sirven para los avisos y los colores.'}</p>
+  <div class="grid" style="margin-top:12px">${gd?'':H.map(h=>`<label>${h.label}<input type="date" data-hito="${h.id}" value="${esc(h.fecha)}"></label>`).join('')}<label>Horas mínimas a completar<input type="number" id="horasObj" value="${esc(S.aj.horasObjetivo||'')}" placeholder="p. ej. 189"></label></div>`;$('#ov').classList.add('on')}
 document.addEventListener('input',ev=>{const t=ev.target;const a=selSeg&&S.alu[selSeg];
   if(a&&$('#ov').classList.contains('on')){const s=segDe(a);
     if(t.dataset.sg){s[t.dataset.sg]=t.value;save('alumnos',selSeg)}
@@ -494,9 +498,9 @@ document.addEventListener('click',ev=>{const t=ev.target.closest('[data-seg],#se
   if(t.id==='cAdd'){const s=segDe(S.alu[selSeg]);const notas=$('#cNotas').value.trim();s.contactos.push({fecha:$('#cFecha').value||hoyISO(),tipo:$('#cTipo').value,con:$('#cCon').value,notas});save('alumnos',selSeg);openSeg(selSeg);toast('Contacto añadido');return}
   if(t.dataset.cdx){if(!t.dataset.ok){t.dataset.ok=1;t.textContent='¿Seguro?';return}segDe(S.alu[selSeg]).contactos.splice(+t.dataset.cdx,1);save('alumnos',selSeg);openSeg(selSeg);return}
   if(t.id==='segCsv'){const H=hitos();const q=v=>{v=String(v??'');if(/^[=+\-@\t\r]/.test(v))v="'"+v;return/[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
-    const L=[['Alumno','Empresa','Horas confirmadas','Días asistencia','Días no asistencia','Días por rellenar','Anexo I','Anexo II',...H.map(h=>'Alumno '+h.label),'Diario',...H.flatMap(h=>['Tutor '+h.label,'Comentario '+h.label]),'Contactos','Comentarios']];
+    const L=[['Alumno','Empresa','Horas realizadas','Días asistidos','Días sin asistir','Días por rellenar','Anexo I alumno','Anexo I empresa',...H.map(h=>'Alumno '+h.label),'Diario',...H.flatMap(h=>['Tutor '+h.label,'Comentario '+h.label]),'Contactos','Comentarios']];
     for(const[id,a]of sortedAlu()){if(a.estado!=='realiza')continue;const s=segDe(a),e=S.emp[res[id]?.emp];
-      L.push([a.nombre,e?.nombre||'',s.horasConf,s.diasAsist,s.diasNoAsist,s.porRellenar,s.anexoI?'Sí':'',s.anexoII?'Sí':'',...H.map(h=>fmtD(s.cuestA[h.id])),s.diario,...H.flatMap(h=>[fmtD(s.cuestT[h.id]?.fecha),s.cuestT[h.id]?.com]),s.contactos.map(c=>`${fmtD(c.fecha)} ${c.tipo} (${c.con}): ${c.notas}`).join(' | '),s.comentarios])}
+      const hd=horasDiario(gdDe(id))||{};const HA=hitosA(id);L.push([a.nombre,e?.nombre||'',hd.h??'',hd.asist??'',hd.noAs??'',hd.pend??'',s.anexoIAlu?'Sí':'',s.anexoIEmp?'Sí':'',...H.map(h=>{const x=HA.find(y=>y.id===h.id);return fmtD(x?hA(s,x):s.cuestA[h.id])}),s.diario,...H.flatMap(h=>[fmtD(s.cuestT[h.id]?.fecha),s.cuestT[h.id]?.com]),s.contactos.map(c=>`${fmtD(c.fecha)} ${c.tipo} (${c.con}): ${c.notas}`).join(' | '),s.comentarios])}
     bajar('seguimiento_FCT_1SEA.csv','﻿'+L.map(r=>r.map(q).join(';')).join('\r\n'),'text/csv;charset=utf-8')}});
 
 // ---------- mensajes preparados ----------
@@ -599,13 +603,20 @@ function gdAvisos(){const av=[];for(const[id,a]of sortedAlu()){if(a.estado!=='re
     if(!S.gdx.avisos&&g.inicio&&diasEntre(hoyISO(),g.inicio)<=7){for(const[k,l]of[['horario','horario'],['plan','plan formativo'],['calendario','calendario']])if(g[k]===false)av.push([id,`${a.nombre}: falta el ${l} en GDCAN (empieza el ${fmtD(g.inicio)})`])}}
   return av}
 function gdEmpresa(g){const c=GEO.norm(g.ficha?.empresa?.cif||''),n=tokens((g.ficha?.empresa?.nombre||g.empresa||'').split('/')[0]);for(const[eid,e]of Object.entries(S.emp)){if(c&&GEO.norm(e.nif||'')===c)return eid}for(const[eid,e]of Object.entries(S.emp)){if(n&&tokens(e.nombre).replace(/\b(sa|sl|slu|sau)\b/g,'').trim()===n.replace(/\b(sa|sl|slu|sau)\b/g,'').trim())return eid}return null}
+// Estado de la práctica en GDCAN (confirmada / borrador) y de la Seguridad Social, con color
+function estadoPracticaHTML(id){const g=gdDe(id);if(!g)return'<p class="estp"><span class="tag">Sin práctica en GDCAN</span></p>';
+  const est=(g.ficha?.estado||'').toUpperCase(),conf=/CONFIRMAD/.test(est),ss=ssInfo(g.estadoSS);
+  return`<p class="estp"><span class="tag ${conf?'ok':/BORRADOR/.test(est)?'wa':''}">Práctica ${conf?'confirmada':esc((est||'sin estado').toLowerCase())}</span>${ss?` <span class="tag ${ss[0]}">${esc(ss[1])}</span>`:''}</p>`}
+// Horas y asistencia sacadas del diario de GDCAN (solo cuentan los días cumplimentados)
+function asistenciaHTML(id){const g=gdDe(id),hd=horasDiario(g),prev=g?.ficha?.horasPrev??g?.horasPrev,obj=horasObj();
+  if(!g)return'<p class="note">Aparecerá sola cuando la práctica esté creada en GDCAN.</p>';
+  const k=(n,t,c='')=>`<div class="kpi"><div class="t"><b${c?` style="color:var(${c})"`:''}>${n}</b><span>${t}</span></div></div>`;
+  return`<div class="asis">${k(prev??'—','horas previstas')}${k(hd?hd.h:0,'horas realizadas'+(obj?` (mín. ${obj})`:''))}${k(hd?.asist??0,'días asistidos')}${k(hd?.noAs??0,'días sin asistir',hd?.noAs?'--bai':'')}${k(hd?.pend??0,'días por rellenar',hd?.pend?'--bai':'')}</div>${hd?.corregir?`<p class="note bad">${hd.corregir} día(s) corregidos por el alumno: acéptalos en GDCAN para que cuenten.</p>`:''}`}
 function gdFichaHTML(id){const g=gdDe(id);if(!g)return`<h3>GDCAN</h3><p class="note">Sin práctica en GDCAN todavía.</p>`;const f=g.ficha||{},e=f.empresa||{};
-  const seg=(L,t)=>L?.length?`<div class="tbl scroll"><table><tbody>${L.map(s=>`<tr><td>${esc(s.tipo)}</td><td class="nw">prev. ${fmtD(s.prevista)}</td><td>${tick(s.realizado)}</td><td class="nw">${fmtD(s.fecha)}</td><td>${esc(s.incidencia||'')}</td></tr>`).join('')}</tbody></table></div>`:`<p class="note">${t}: sin cuestionarios aún.</p>`;
   return`<h3>GDCAN <small class="note">(leído ${esc(gdFecha())})</small></h3><div class="info">
-    <b>${esc(g.empresa)}</b> · ${fmtD(g.inicio)} → ${fmtD(g.fin)} · estado ${esc(f.estado||g.estadoSS||'—')}<br>${gdResumen(g)}<br>
+    <b>${esc(g.empresa)}</b> · ${fmtD(g.inicio)} → ${fmtD(g.fin)} <br>
     Tutor/a de empresa: <b>${esc(e.tutor||'—')}</b>${e.tutorEmail?' · '+esc(e.tutorEmail):''} ${e.tutor&&gdEmpresa(g)?`<button class="ghost" data-gdtutor="${id}">Añadir a la empresa</button>`:''}<br>
-    ${f.horario?.length?'Horario: '+f.horario.map(h=>esc(h.dia.slice(0,3))+' '+esc([h.manana,h.tarde].filter(Boolean).join(' y '))).join(' · ')+'<br>':''}    Diario: ${esc(f.diario?.horas??0)} h en ${esc(f.diario?.dias?.length??0)} día(s) · Comunicaciones: ${esc(f.comunicaciones??0)} · Solicitudes: ${esc(f.solicitudes??0)}</div>
-    <p class="note" style="margin-top:8px"><b>Cuestionarios del alumno</b></p>${seg(f.seguimientosAlumno,'Alumno')}<p class="note" style="margin-top:8px"><b>Seguimientos al tutor de empresa</b></p>${seg(f.seguimientosTutor,'Tutor')}`}
+    ${f.horario?.length?'Horario: '+f.horario.map(h=>esc(h.dia.slice(0,3))+' '+esc([h.manana,h.tarde].filter(Boolean).join(' y '))).join(' · ')+'<br>':''}    ${f.comunicaciones?'Comunicaciones en GDCAN: '+esc(f.comunicaciones):''}</div>`}
 document.addEventListener('click',ev=>{const t=ev.target.closest('[data-gdtutor]');if(!t)return;const id=t.dataset.gdtutor,g=gdDe(id);if(!g)return;const eid=gdEmpresa(g),e=S.emp[eid];if(!e){toast('Esa empresa de GDCAN no está en tu lista de empresas');return}
   const tu=g.ficha.empresa;e.contactos??=[];const ya=e.contactos.find(c=>GEO.norm(c.nombre)===GEO.norm(tu.tutor)||(tu.tutorEmail&&c.email===tu.tutorEmail));
   if(ya){ya.rol=ya.rol||'Tutor/a de empresa';if(!ya.email&&tu.tutorEmail)ya.email=tu.tutorEmail}else e.contactos.unshift({nombre:tu.tutor,rol:'Tutor/a de empresa',telefono:'',email:tu.tutorEmail||''});
@@ -663,10 +674,11 @@ function autoGdcan(){
 function ssInfo(s){const n=GEO.norm(s||'');if(!n)return null;if(/alta correcta/.test(n))return['ok','Alta en la S. Social'];if(/no enviada/.test(n))return['','No enviada a la S. Social'];
   if(/pendiente|enviada/.test(n))return['wa','Enviada a la S. Social, sin respuesta'];if(/baja/.test(n))return['','Baja en la S. Social'];return['bad','Incidencia en la S. Social: '+s]}
 const hhmm=t=>{const m=String(t||'').match(/(\d{1,2}):(\d{2})/g);if(!m||m.length<2)return 0;const[a,b]=m.map(x=>{const[h,mi]=x.split(':');return+h*60+ +mi});return Math.max(0,b-a)};
-function horasDiario(g){const D=g?.ficha?.diario?.dias;if(!D?.length)return null;let min=0,corregir=0,noAs=0,pend=0;
+function horasDiario(g){const D=g?.ficha?.diario?.dias;if(!D?.length)return null;let min=0,corregir=0,noAs=0,pend=0,asist=0;const hoy=hoyISO();
   for(const d of D){const n=GEO.norm(d.estado||'');if(/no asiste/.test(n)){noAs++;continue}if(/corregid/.test(n)){corregir++;continue}
-    if(/cumplimentad/.test(n)&&!/sin cumpliment|no cumpliment/.test(n)){min+=hhmm(d.manana)+hhmm(d.tarde);continue}pend++}
-  return{h:Math.round(min/6)/10,corregir,noAs,pend}}
+    if(/cumplimentad/.test(n)&&!/sin cumpliment|no cumpliment/.test(n)){asist++;min+=hhmm(d.manana)+hhmm(d.tarde);continue}if(d.fecha&&d.fecha<=hoy)pend++}
+  return{h:Math.round(min/6)/10,corregir,noAs,pend,asist,total:D.length}}
+const porRellenar=id=>horasDiario(gdDe(id))?.pend||0;
 function horasDe(id,s){const g=gdDe(id),hd=horasDiario(g);if(hd)return hd.h;if(g&&g.horasConf!=null)return+g.horasConf||0;return+s.horasConf||0}
 function gdAvisosPropios(){const L=S.gdx?.avisos?.lista||[];return L.map(x=>{const id=Object.keys(S.alu).find(k=>{const a=S.alu[k];return x.dni&&((a.dni||'').toUpperCase()===x.dni||Object.keys(S.gd).includes(x.dni)&&gdDe(k)===S.gd[x.dni])})||null;
   return[id,'GDCAN'+(x.tipo?' ('+x.tipo+')':'')+': '+x.aviso]})}
