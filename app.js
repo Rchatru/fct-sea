@@ -862,13 +862,15 @@ const docReq=()=>S.aj.docReq?.length?S.aj.docReq:DOC_DEF;
 function nusOk(n){const d=String(n||'').replace(/\D/g,'');if(d.length!==12)return false;const p=+d.slice(0,2),x=+d.slice(2,10),c=+d.slice(10);
   const base=x<1e7?p*1e7+x:p*1e8+x;return base%97===c}
 const nusFmt=n=>{const d=String(n||'').replace(/\D/g,'');return d.length===12?d.slice(0,2)+' '+d.slice(2,10)+' '+d.slice(10):String(n||'')};
-const aluDocs=()=>sortedAlu().filter(([,a])=>a.estado!=='baja');
+let docTodos=false; // por defecto, solo quienes harán la FCT
+const aluDocs=()=>sortedAlu().filter(([,a])=>docTodos?a.estado!=='baja':a.estado==='realiza');
 function docPend(a){return !a.nus||docReq().some(r=>!a.docs?.[r.id])}
 function docTagNus(a){if(!a.nus)return'<span class="tag bad">Sin NUSS</span>';return nusOk(a.nus)?'<span class="tag ok">NUSS válido</span>':'<span class="tag wa" title="El dígito de control no cuadra: revisa el número">Revisar NUSS</span>'}
 function docChecks(id,a){return docReq().map(r=>`<label class="ck"><input type="checkbox" data-doc="${id}:${esc(r.id)}"${a.docs?.[r.id]?' checked':''}><span>${esc(r.nombre)}</span></label>`).join('')}
 function openDocs(){const L=aluDocs(),R=docReq();const n=L.length,cN=L.filter(([,a])=>a.nus).length,cR=R.map(r=>L.filter(([,a])=>a.docs?.[r.id]).length);
   const pend=L.filter(([,a])=>docPend(a));
   $('#ovc').innerHTML=`<div class="row" style="justify-content:space-between"><h2 style="margin:0">Documentación del alumnado</h2><button class="sec" id="closeOv">Cerrar</button></div>
+  <label class="ck" style="margin-top:8px"><input type="checkbox" id="docTodos"${docTodos?' checked':''}><span>Mostrar también a quienes no harán la FCT (aplazan, exención…)</span></label>
   <div class="dsum"><span><b>${cN}/${n}</b> con NUSS</span>${R.map((r,i)=>`<span><b>${cR[i]}/${n}</b> ${esc(r.nombre.charAt(0).toLowerCase()+r.nombre.slice(1))}</span>`).join('')}</div>
   ${pend.length?`<div class="row" style="margin:4px 0 12px"><button class="sec" id="docMail">Escribir a los ${pend.length} pendientes</button><button class="ghost" id="docCopy">Copiar sus emails</button></div>`:'<p class="info">Todo el alumnado tiene la documentación completa.</p>'}
   <div class="dlist">${L.map(([id,a])=>`<div class="drow${docPend(a)?'':' dok'}"><div class="dname"><b>${esc(a.nombre)}</b>${docTagNus(a)}</div>
@@ -880,6 +882,7 @@ function openDocs(){const L=aluDocs(),R=docReq();const n=L.length,cN=L.filter(([
   $('#ov').classList.add('on')}
 const correosPend=()=>aluDocs().filter(([,a])=>docPend(a)).map(([,a])=>a.email||a.email2).filter(Boolean);
 document.addEventListener('change',ev=>{const t=ev.target;
+  if(t.id==='docTodos'){docTodos=t.checked;openDocs();return}
   if(t.dataset.doc){const[i,k]=[t.dataset.doc.slice(0,t.dataset.doc.indexOf(':')),t.dataset.doc.slice(t.dataset.doc.indexOf(':')+1)];const a=S.alu[i];if(!a)return;(a.docs??={})[k]=t.checked;if(!t.checked)delete a.docs[k];save('alumnos',i);
     if(t.closest('#ovc'))openDocs();else render();return}
   if(t.dataset.nus){const a=S.alu[t.dataset.nus];if(!a)return;a.nus=t.value.replace(/\D/g,'');save('alumnos',t.dataset.nus);if(a.nus&&!nusOk(a.nus))toast('Ese NUSS no cuadra con su dígito de control: revísalo');openDocs();return}
