@@ -85,7 +85,7 @@ function renderKpis(){const al=Object.values(S.alu),act=al.filter(a=>a.estado===
   nav('#bA',sinPref,'w');nav('#bR',avisos().length,'r');nav('#bE',Object.values(S.emp).filter(e=>e.activa!==false).length,'');
   st()}
 
-function renderListA(){const q=$('#qa').value.toLowerCase();{const b=$('#bDoc');if(b){const n=aluDocs().filter(([,x])=>docPend(x)).length;b.textContent=n||''}}
+function renderListA(){const q=$('#qa').value.toLowerCase();{const b=$('#bDoc');if(b){const n=aluDocs().filter(([,x])=>faltaAlumno(x)).length;b.textContent=n||''}}
   $('#listA').innerHTML=sortedAlu().filter(([,a])=>a.nombre.toLowerCase().includes(q)).map(([id,a])=>{
     const np=(a.prefs||[]).length;const t=a.estado!=='realiza'?`<span class="tag ${a.estado==='pendiente'?'wa':'bad'}">${esc({pendiente:'Sin decidir',exencion:'Exención',aplaza:'Aplaza',baja:'Baja',no_apto:'No apto',otro:'Otro'}[a.estado]||a.estado)}</span>`:np?`<span class="tag ok">${np} pref.</span>`:'<span class="tag wa">Sin pref.</span>';
     return`<div class="li${id===selA?' sel':''}" data-a="${id}"><div>${esc(a.nombre)}<br><small>${esc(a.municipio||a.zona)}</small></div>${t}</div>`}).join('')||'<div class="empty">Ningún alumno</div>'}
@@ -864,15 +864,17 @@ function nusOk(n){const d=String(n||'').replace(/\D/g,'');if(d.length!==12)retur
 const nusFmt=n=>{const d=String(n||'').replace(/\D/g,'');return d.length===12?d.slice(0,2)+' '+d.slice(2,10)+' '+d.slice(10):String(n||'')};
 let docTodos=false; // por defecto, solo quienes harán la FCT
 const aluDocs=()=>sortedAlu().filter(([,a])=>docTodos?a.estado!=='baja':a.estado==='realiza');
+// lo que tiene que enviar el alumno (NUSS y su certificado); «entregado en secretaría» es tarea del tutor
+const faltaAlumno=a=>!a.nus||!a.docs?.nusCert;
 function docPend(a){return !a.nus||docReq().some(r=>!a.docs?.[r.id])}
 function docTagNus(a){if(!a.nus)return'<span class="tag bad">Sin NUSS</span>';return nusOk(a.nus)?'<span class="tag ok">NUSS válido</span>':'<span class="tag wa" title="El dígito de control no cuadra: revisa el número">Revisar NUSS</span>'}
 function docChecks(id,a){return docReq().map(r=>`<label class="ck"><input type="checkbox" data-doc="${id}:${esc(r.id)}"${a.docs?.[r.id]?' checked':''}><span>${esc(r.nombre)}</span></label>`).join('')}
 function openDocs(){const L=aluDocs(),R=docReq();const n=L.length,cN=L.filter(([,a])=>a.nus).length,cR=R.map(r=>L.filter(([,a])=>a.docs?.[r.id]).length);
-  const pend=L.filter(([,a])=>docPend(a));
+  const pend=L.filter(([,a])=>faltaAlumno(a));
   $('#ovc').innerHTML=`<div class="row" style="justify-content:space-between"><h2 style="margin:0">Documentación del alumnado</h2><button class="sec" id="closeOv">Cerrar</button></div>
   <label class="ck" style="margin-top:8px"><input type="checkbox" id="docTodos"${docTodos?' checked':''}><span>Mostrar también a quienes no harán la FCT (aplazan, exención…)</span></label>
   <div class="dsum"><span><b>${cN}/${n}</b> con NUSS</span>${R.map((r,i)=>`<span><b>${cR[i]}/${n}</b> ${esc(r.nombre.charAt(0).toLowerCase()+r.nombre.slice(1))}</span>`).join('')}</div>
-  ${pend.length?`<div class="row" style="margin:4px 0 12px"><button class="sec" id="docMail">Escribir a los ${pend.length} pendientes</button><button class="ghost" id="docCopy">Copiar sus emails</button></div>`:'<p class="info">Todo el alumnado tiene la documentación completa.</p>'}
+  ${pend.length?`<div class="row" style="margin:4px 0 12px"><button class="sec" id="docMail">Escribir a los ${pend.length} que faltan por enviarlo</button><button class="ghost" id="docCopy">Copiar sus emails</button></div>`:'<p class="info">Todo el alumnado tiene la documentación completa.</p>'}
   <div class="dlist">${L.map(([id,a])=>`<div class="drow${docPend(a)?'':' dok'}"><div class="dname"><b>${esc(a.nombre)}</b>${docTagNus(a)}</div>
     <input class="dnus" data-nus="${id}" value="${esc(nusFmt(a.nus))}" placeholder="NUSS (12 dígitos)" inputmode="numeric" aria-label="NUSS de ${esc(a.nombre)}">
     <div class="dck">${docChecks(id,a)}</div></div>`).join('')}</div>
@@ -880,7 +882,7 @@ function openDocs(){const L=aluDocs(),R=docReq();const n=L.length,cN=L.filter(([
     <div style="display:grid;gap:6px;margin-top:8px">${R.map((r,i)=>`<div class="row"><input data-dreq="${i}" value="${esc(r.nombre)}" style="flex:1;margin:0"><button class="ghost" data-dreqdel="${i}" aria-label="Quitar requisito">Quitar</button></div>`).join('')}
     <div class="row"><input id="dReqNew" placeholder="Nuevo requisito, p. ej. «Anexo de protección de datos firmado»" style="flex:1;margin:0"><button class="sec" id="dReqAdd">Añadir</button></div></div></details>`;
   $('#ov').classList.add('on')}
-const correosPend=()=>aluDocs().filter(([,a])=>docPend(a)).map(([,a])=>a.email||a.email2).filter(Boolean);
+const correosPend=()=>aluDocs().filter(([,a])=>faltaAlumno(a)).map(([,a])=>a.email||a.email2).filter(Boolean);
 document.addEventListener('change',ev=>{const t=ev.target;
   if(t.id==='docTodos'){docTodos=t.checked;openDocs();return}
   if(t.dataset.doc){const[i,k]=[t.dataset.doc.slice(0,t.dataset.doc.indexOf(':')),t.dataset.doc.slice(t.dataset.doc.indexOf(':')+1)];const a=S.alu[i];if(!a)return;(a.docs??={})[k]=t.checked;if(!t.checked)delete a.docs[k];save('alumnos',i);
