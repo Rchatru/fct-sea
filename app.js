@@ -592,8 +592,49 @@ const tokens=s=>GEO.norm(s).replace(/[^a-z ]/g,' ').split(' ').filter(w=>w.lengt
 function gdDe(id){const a=S.alu[id];if(!a)return null;if(a.dni&&S.gd[a.dni.toUpperCase()])return S.gd[a.dni.toUpperCase()];
   const t=tokens(a.nombre);return Object.values(S.gd).find(g=>tokens(g.nombre)===t)||null}
 function gdFecha(){const m=S.gdMeta;if(!m)return'';const d=new Date(m.fecha);return isNaN(d)?'':d.toLocaleDateString('es-ES',{day:'2-digit',month:'2-digit'})+' '+d.toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'})}
-function gdBanner(){const m=S.gdMeta;if(!m)return'<div class="gdban">GDCAN: aún no hay ninguna lectura.</div>';
-  return m.ok?`<div class="gdban ok">GDCAN leído el ${esc(gdFecha())} · ${esc(m.practicas??0)} práctica(s)</div>`:`<div class="gdban bad">Última lectura de GDCAN con problemas (${esc(gdFecha())}): ${esc(m.error||(m.errores||[]).join('; ')||'error')}</div>`}
+function gdBanner(){const m=S.gdMeta,b=`<button class="sec gdact" id="gdAct"${ghBusy?' disabled':''}>${esc(ghMsg||'Actualizar desde GDCAN')}</button>`;
+  if(!m)return`<div class="gdban"><span>GDCAN: aún no hay ninguna lectura.</span>${b}</div>`;
+  return m.ok?`<div class="gdban ok"><span>GDCAN leído el ${esc(gdFecha())} · ${esc(m.practicas??0)} práctica(s)</span>${b}</div>`:`<div class="gdban bad"><span>Última lectura de GDCAN con problemas (${esc(gdFecha())}): ${esc(m.error||(m.errores||[]).join('; ')||'error')}</span>${b}</div>`}
+// ---------- Actualizar GDCAN cuando quieras: lanza el robot en GitHub y recarga al terminar ----------
+// La clave de GitHub (solo puede lanzar ese robot) se guarda aparte en la base de datos; no entra en las copias de seguridad.
+const GHA='https://api.github.com/repos/Rchatru/fct-sea-sync/actions/workflows/sync.yml';
+let ghTok=null,ghBusy=false,ghMsg='';
+const ghH=t=>({Authorization:'Bearer '+t,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'});
+const dormir=ms=>new Promise(r=>setTimeout(r,ms));
+async function ghToken(){if(ghTok)return ghTok;const r=await SB.from('docs').select('data').eq('col','privado').eq('id','github').maybeSingle();return ghTok=r.data?.data?.token||null}
+function ghEstado(m){ghMsg=m||'';const b=$('#gdAct');if(b){b.textContent=ghMsg||'Actualizar desde GDCAN';b.disabled=ghBusy}}
+async function actualizarGdcan(){if(ghBusy)return;let t;try{t=await ghToken()}catch{t=null}if(!t)return openGhCfg();
+  ghBusy=true;ghEstado('Lanzando…');const t0=Date.now()-10000;
+  try{const r=await fetch(GHA+'/dispatches',{method:'POST',headers:{...ghH(t),'Content-Type':'application/json'},body:JSON.stringify({ref:'master'})});
+    if([401,403,404].includes(r.status)){ghTok=null;throw Object.assign(new Error('clave'),{clave:1})}
+    if(r.status!==204)throw new Error('HTTP '+r.status);
+    let run=null;for(let i=0;i<45;i++){await dormir(i<3?5000:10000);
+      const j=await(await fetch(GHA+'/runs?event=workflow_dispatch&per_page=5',{headers:ghH(t)})).json();
+      run=(j.workflow_runs||[]).find(x=>new Date(x.created_at).getTime()>=t0)||run;
+      ghEstado(!run?'Esperando al robot…':run.status==='completed'?'Recargando…':'Leyendo GDCAN… ('+(Math.round((Date.now()-t0)/6e4)||1)+' min)');
+      if(run?.status==='completed')break}
+    ghBusy=false;ghEstado('');
+    if(!run||run.status!=='completed')return toast('El robot sigue trabajando. Recarga la web en unos minutos para ver los datos.');
+    await cargar();toast(run.conclusion==='success'?'Datos de GDCAN actualizados':'El robot terminó con problemas: revisa el aviso de GDCAN en Seguimiento')}
+  catch(e){ghBusy=false;ghEstado('');if(e.clave){toast('La clave de GitHub no es válida o ha caducado');openGhCfg(true)}else toast('No se pudo lanzar la actualización ('+e.message+')')}}
+function openGhCfg(mala){$('#ovc').innerHTML=`<div class="row" style="justify-content:space-between"><h2 style="margin:0">Actualizar desde GDCAN</h2><button class="sec" id="closeOv">Cerrar</button></div>
+  ${mala?'<p class="note bad">La clave guardada no funciona. Crea una nueva y pégala aquí.</p>':''}
+  <p class="note">Para poder lanzar el robot desde aquí, la web necesita una clave de GitHub que <b>solo</b> sirva para eso. Se crea una vez:</p>
+  <ol class="note" style="padding-left:18px;line-height:1.7">
+    <li>En GitHub: tu foto → <b>Settings</b> → <b>Developer settings</b> → <b>Personal access tokens</b> → <b>Fine-grained tokens</b> → <b>Generate new token</b>.</li>
+    <li>Nombre: «Botón GDCAN». Caducidad: la que quieras (p. ej. 1 año).</li>
+    <li><b>Repository access</b>: «Only select repositories» → <b>fct-sea-sync</b>.</li>
+    <li><b>Permissions</b> → Repository permissions → <b>Actions: Read and write</b>. Nada más.</li>
+    <li>Pulsa <b>Generate token</b>, copia la clave y pégala abajo.</li></ol>
+  <input id="ghTokIn" type="password" placeholder="github_pat_…" autocomplete="off" style="margin-top:8px">
+  <div class="row" style="margin-top:10px"><button id="ghTokOk">Guardar y actualizar</button><button class="ghost" id="ghTokDel">Quitar la clave guardada</button></div>
+  <p class="note" style="margin-top:8px">Se guarda en tu base de datos privada, aparte de tus datos (no sale en las copias de seguridad). Solo permite lanzar ese robot.</p>`;$('#ov').classList.add('on')}
+document.addEventListener('click',async ev=>{const t=ev.target.closest('#gdAct,#ghTokOk,#ghTokDel');if(!t)return;
+  if(t.id==='gdAct')return actualizarGdcan();
+  if(t.id==='ghTokDel'){await SB.from('docs').delete().eq('col','privado').eq('id','github');ghTok=null;toast('Clave quitada');return}
+  const v=$('#ghTokIn').value.trim();if(!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(v))return toast('Eso no parece una clave de GitHub (empieza por github_pat_)');
+  const r=await SB.from('docs').upsert({col:'privado',id:'github',data:{token:v}});if(r.error)return toast('No se pudo guardar: '+r.error.message);
+  ghTok=v;$('#ov').classList.remove('on');actualizarGdcan()});
 const tick=v=>v===true?'<span class="tag ok">✓</span>':v===false?'<span class="tag bad">✗</span>':'<span class="tag">?</span>';
 function gdResumen(g){const ss=ssInfo(g.estadoSS),hd=horasDiario(g);return`${ss?`<span class="tag ${ss[0]}">${esc(ss[1])}</span> · `:''}${esc(hd?hd.h:(g.horasConf??0))}/${esc(g.horasPrev??'?')} h${hd?.noAs?' · '+hd.noAs+' día(s) sin asistir':''} · Horario ${tick(g.horario)} Plan ${tick(g.plan)} Calendario ${tick(g.calendario)}`}
 function gdAvisos(){const av=[];for(const[id,a]of sortedAlu()){if(a.estado!=='realiza')continue;const g=gdDe(id);if(!g)continue;
