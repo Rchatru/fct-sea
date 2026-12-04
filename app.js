@@ -605,10 +605,10 @@ async function ghToken(){if(ghTok)return ghTok;const r=await SB.from('docs').sel
 function ghEstado(m){ghMsg=m||'';const b=$('#gdAct');if(b){b.textContent=ghMsg||'Actualizar desde GDCAN';b.disabled=ghBusy}}
 async function actualizarGdcan(){if(ghBusy)return;let t;try{t=await ghToken()}catch{t=null}if(!t)return openGhCfg();
   ghBusy=true;ghEstado('Lanzando…');const t0=Date.now()-10000;
-  try{const r=await fetch(GHA+'/dispatches',{method:'POST',headers:{...ghH(t),'Content-Type':'application/json'},body:JSON.stringify({ref:'master'})});
+  try{const r=await fetch(GHA+'/dispatches',{method:'POST',headers:{...ghH(t),'Content-Type':'application/json'},body:JSON.stringify({ref:'master',inputs:{rapido:'true'}})});
     if([401,403,404].includes(r.status)){ghTok=null;throw Object.assign(new Error('clave'),{clave:1})}
     if(r.status!==204)throw new Error('HTTP '+r.status);
-    let run=null;for(let i=0;i<45;i++){await dormir(i<3?5000:10000);
+    let run=null;for(let i=0;i<60;i++){await dormir(i<2?6000:5000);
       const j=await(await fetch(GHA+'/runs?event=workflow_dispatch&per_page=5',{headers:ghH(t)})).json();
       run=(j.workflow_runs||[]).find(x=>new Date(x.created_at).getTime()>=t0)||run;
       ghEstado(!run?'Esperando al robot…':run.status==='completed'?'Recargando…':'Leyendo GDCAN… ('+(Math.round((Date.now()-t0)/6e4)||1)+' min)');
