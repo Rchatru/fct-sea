@@ -447,13 +447,13 @@ function renderSeg(){const box=$('#segBox');if(!box)return;const H=hitos();const
     ${sinFechas?'<p class="note" style="margin:0">Aún no hay fechas límite. Ponlas para que la web te avise de lo que vence.</p>':`<div class="hitos">${H.map(h=>`<div class="hito ${h.fecha&&h.fecha<hoyISO()?'pas':''}"><small>${h.label.replace('Intermedio ','Int. ')}</small><b>${h.fecha?fmtD(h.fecha).slice(0,5):'—'}</b></div>`).join('')}</div>`}</div>
   ${avs.length?`<details class="card avbox" ${avs.length<=6?'open':''}><summary><b>Pendientes (${avs.length})</b></summary><ul class="avl2">${avs.map(([id,t])=>`<li>${id?`<a href="#seguimiento" data-segav="${esc(id)}">${esc(t)}</a>`:esc(t)}</li>`).join('')}</ul></details>`:''}
   <div class="scards">${cards||'<p class="note">Ningún alumno hará la FCT todavía.</p>'}</div>
-  <div class="segtbl"><div class="tbl scroll"><table><thead><tr><th>Alumno</th><th>Empresa · tutor</th><th>Horas</th><th class="n">Por rellenar</th><th>Anexo I firmado</th><th>Cuestionarios alumno</th><th>Seguimiento tutor</th><th>Último contacto</th></tr></thead><tbody>
+  <div class="segtbl"><div class="tbl scroll"><table><thead><tr><th>Alumno</th><th>Empresa · tutor</th><th>Horas</th><th class="n">Por rellenar</th><th>Anexo I</th><th>Cuestionarios alumno</th><th>Seguimiento tutor</th><th>Último contacto</th></tr></thead><tbody>
   ${rows.map(([id,a])=>{const s=segDe(a),r=res[id],e=r?.emp&&S.emp[r.emp],hcG=gdDe(id)?.horasConf,tut=(e?.contactos||[]).find(c=>/tutor/i.test(c.rol))||(e?.contactos||[])[0];
     const hc=horasDe(id,s),pct=obj?Math.min(100,hc/obj*100):0;const ult=(s.contactos||[]).map(c=>c.fecha).sort().pop();
     return`<tr class="click" data-seg="${id}"><td>${esc(a.nombre)}</td><td>${e?esc(e.nombre):'<span class="note">sin asignar</span>'}${tut?.nombre?`<br><small class="note">${esc(tut.nombre)}</small>`:''}</td>
     <td class="nw">${obj?`<div class="bars" style="width:90px"><i style="width:${pct}%;background:${pct>=100?'#0f7b0f':'#005fb8'}"></i></div><small>${hc} / ${obj} h</small>`:`<small>${hc?hc+' h':'—'}</small>`}</td>
     <td class="n">${porRellenar(id)?`<span class="tag bad">${porRellenar(id)}</span>`:'<small class="note">—</small>'}</td>
-    <td class="nw"><span class="tag ${s.anexoIAlu?'ok':''}" title="Anexo I firmado por el alumno">Alumno</span> <span class="tag ${s.anexoIEmp?'ok':''}" title="Anexo I firmado por la empresa">Empresa</span></td>
+    <td class="nw"><span class="tag ${s.anexoIAlu?'ok':''}" title="Anexo I firmado por el alumno">Alumno</span> <span class="tag ${s.anexoIEnv?'ok':''}" title="Anexo I enviado a la empresa">Enviado</span> <span class="tag ${s.anexoIEmp?'ok':''}" title="Anexo I firmado por la empresa">Empresa</span></td>
     <td class="nw">${hitosA(id).map(h=>dot(estHito(hA(s,h),h),hA(s,h)&&fmtD(hA(s,h)),h.label)).join('')}</td>
     <td class="nw">${hitosA(id).map(h=>dot(estHito(hT(s,h),h),hT(s,h)&&fmtD(hT(s,h)),h.label)).join('')}</td>
     <td class="nw">${ult?`${fmtD(ult)}<br><small class="note">hace ${diasEntre(ult,hoyISO())} días</small>`:'<small class="note">—</small>'}</td></tr>`}).join('')||'<tr><td class="empty">Ningún alumno hará la FCT todavía.</td></tr>'}</tbody></table></div></div>
@@ -469,7 +469,7 @@ function openSeg(id){const a=S.alu[id];if(!a)return;const s=segDe(a),H=hitosA(id
   ${estadoPracticaHTML(id)}
   ${gdFichaHTML(id)}
   <h3>Horas y asistencia <small class="note">(de GDCAN)</small></h3>${asistenciaHTML(id)}
-  <h3>Anexo I</h3><div class="row" style="gap:16px"><label class="check"><input type="checkbox" data-sgc="anexoIAlu"${s.anexoIAlu?' checked':''}> Firmado por el alumno</label><label class="check"><input type="checkbox" data-sgc="anexoIEmp"${s.anexoIEmp?' checked':''}> Firmado por la empresa</label></div>
+  <h3>Anexo I</h3><div class="row" style="gap:16px"><label class="check"><input type="checkbox" data-sgc="anexoIAlu"${s.anexoIAlu?' checked':''}> Firmado por el alumno</label><label class="check"><input type="checkbox" data-sgc="anexoIEnv"${s.anexoIEnv?' checked':''}> Enviado a la empresa</label><label class="check"><input type="checkbox" data-sgc="anexoIEmp"${s.anexoIEmp?' checked':''}> Firmado por la empresa</label></div>
   <h3>Cuestionarios del alumno</h3><div class="grid">${H.map(h=>`<label>${h.label}${h.fecha?` <small class="note">(límite ${fmtD(h.fecha)})</small>`:''}<div class="row" style="gap:6px;flex-wrap:nowrap"><input type="date" data-qa="${h.id}" value="${esc(hA(s,h))}" style="margin-top:6px"><button class="ghost" data-hoy="qa:${h.id}" style="margin-top:6px">Hoy</button></div>${h.gdA?'<small class="note">Hecho según GDCAN</small>':''}</label>`).join('')}</div>
   <label style="margin-top:12px">Diario de actividades: observaciones<textarea data-sg="diario">${esc(s.diario||'')}</textarea></label>
   <h3>Seguimiento con el tutor de empresa</h3><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(250px,1fr))">${H.map(h=>{const x=s.cuestT[h.id]||{};return`<div class="contact" style="grid-template-columns:1fr;margin:0"><label>${h.label}${h.fecha?` <small class="note">(límite ${fmtD(h.fecha)})</small>`:''}<div class="row" style="gap:6px;flex-wrap:nowrap"><input type="date" data-qt="${h.id}" value="${esc(x.fecha||h.gdT||'')}" style="margin-top:6px"><button class="ghost" data-hoy="qt:${h.id}" style="margin-top:6px">Hoy</button></div></label><label>Comentario<textarea data-qtc="${h.id}" style="min-height:52px">${esc(x.com||'')}</textarea></label></div>`}).join('')}</div>
@@ -498,9 +498,9 @@ document.addEventListener('click',ev=>{const t=ev.target.closest('[data-seg],#se
   if(t.id==='cAdd'){const s=segDe(S.alu[selSeg]);const notas=$('#cNotas').value.trim();s.contactos.push({fecha:$('#cFecha').value||hoyISO(),tipo:$('#cTipo').value,con:$('#cCon').value,notas});save('alumnos',selSeg);openSeg(selSeg);toast('Contacto añadido');return}
   if(t.dataset.cdx){if(!t.dataset.ok){t.dataset.ok=1;t.textContent='¿Seguro?';return}segDe(S.alu[selSeg]).contactos.splice(+t.dataset.cdx,1);save('alumnos',selSeg);openSeg(selSeg);return}
   if(t.id==='segCsv'){const H=hitos();const q=v=>{v=String(v??'');if(/^[=+\-@\t\r]/.test(v))v="'"+v;return/[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
-    const L=[['Alumno','Empresa','Horas realizadas','Días asistidos','Días sin asistir','Días por rellenar','Anexo I alumno','Anexo I empresa',...H.map(h=>'Alumno '+h.label),'Diario',...H.flatMap(h=>['Tutor '+h.label,'Comentario '+h.label]),'Contactos','Comentarios']];
+    const L=[['Alumno','Empresa','Horas realizadas','Días asistidos','Días sin asistir','Días por rellenar','Anexo I alumno','Anexo I enviado','Anexo I empresa',...H.map(h=>'Alumno '+h.label),'Diario',...H.flatMap(h=>['Tutor '+h.label,'Comentario '+h.label]),'Contactos','Comentarios']];
     for(const[id,a]of sortedAlu()){if(a.estado!=='realiza')continue;const s=segDe(a),e=S.emp[res[id]?.emp];
-      const hd=horasDiario(gdDe(id))||{};const HA=hitosA(id);L.push([a.nombre,e?.nombre||'',hd.h??'',hd.asist??'',hd.noAs??'',hd.pend??'',s.anexoIAlu?'Sí':'',s.anexoIEmp?'Sí':'',...H.map(h=>{const x=HA.find(y=>y.id===h.id);return fmtD(x?hA(s,x):s.cuestA[h.id])}),s.diario,...H.flatMap(h=>[fmtD(s.cuestT[h.id]?.fecha),s.cuestT[h.id]?.com]),s.contactos.map(c=>`${fmtD(c.fecha)} ${c.tipo} (${c.con}): ${c.notas}`).join(' | '),s.comentarios])}
+      const hd=horasDiario(gdDe(id))||{};const HA=hitosA(id);L.push([a.nombre,e?.nombre||'',hd.h??'',hd.asist??'',hd.noAs??'',hd.pend??'',s.anexoIAlu?'Sí':'',s.anexoIEnv?'Sí':'',s.anexoIEmp?'Sí':'',...H.map(h=>{const x=HA.find(y=>y.id===h.id);return fmtD(x?hA(s,x):s.cuestA[h.id])}),s.diario,...H.flatMap(h=>[fmtD(s.cuestT[h.id]?.fecha),s.cuestT[h.id]?.com]),s.contactos.map(c=>`${fmtD(c.fecha)} ${c.tipo} (${c.con}): ${c.notas}`).join(' | '),s.comentarios])}
     bajar('seguimiento_FCT_1SEA.csv','﻿'+L.map(r=>r.map(q).join(';')).join('\r\n'),'text/csv;charset=utf-8')}});
 
 // ---------- mensajes preparados ----------
@@ -706,6 +706,12 @@ function autoGdcan(){
     if(dni&&!a.dni){a.dni=dni;ch=true}if(tel&&!a.telefono){a.telefono=tel;ch=true}
     if(em&&GEO.norm(a.email)!==GEO.norm(em)&&GEO.norm(a.email2)!==GEO.norm(em)){if(!a.email){a.email=em;ch=true}else if(!a.email2){a.email2=em;ch=true}}
     if(ch)save('alumnos',id)}
+  // tutor/a de empresa del plan formativo de GDCAN: se añade una vez a la ficha de la empresa (si luego lo borras, no vuelve)
+  for(const id of Object.keys(S.alu)){const g=gdDe(id),tu=g?.ficha?.empresa;if(!tu?.tutor)continue;const eid=gdEmpresa(g),e=S.emp[eid];if(!e)continue;
+    const k=GEO.norm(tu.tutor);e.gdTut??=[];if(e.gdTut.includes(k))continue;e.contactos??=[];
+    const ya=e.contactos.find(c=>GEO.norm(c.nombre)===k||(tu.tutorEmail&&GEO.norm(c.email)===GEO.norm(tu.tutorEmail)));
+    if(ya){if(!ya.rol)ya.rol='Tutor/a de empresa';if(!ya.email&&tu.tutorEmail)ya.email=tu.tutorEmail}else e.contactos.unshift({nombre:tu.tutor,rol:'Tutor/a de empresa',telefono:'',email:tu.tutorEmail||''});
+    e.gdTut.push(k);save('empresas',eid)}
   for(const[id,e]of Object.entries(S.emp)){let ch=false;const lp=gdLP(e);
     if(!e.nif){const n=lp?.nif||gdConc(e)?.cif;if(n){e.nif=n;ch=true}}
     // correo y teléfono generales de GDCAN: solo si la ficha no tiene ninguno, y una sola vez (si luego lo borras, no vuelve)
@@ -755,11 +761,19 @@ async function kmCentro(id){const e=S.emp[id];if(!e?.geo||(e.kmCentro&&e.kmCentr
 const DIA_COL=['#3b5bdb','#e8590c','#2b8a3e','#ae3ec9','#c92a2a','#0c8599','#5c940d','#d6336c'];
 let vmap=null,vcapa=null,vCalc=false,vSeguro=false,vDrag=null;
 const toMin=t=>{const[h,m]=(t||'0:0').split(':').map(Number);return h*60+(m||0)};
-const deMin=m=>String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(Math.round(m%60)).padStart(2,'0');
+const deMin=m=>{m=Math.round(m);return String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
 function V(){const v=S.aj.visitas??={};v.salida??='08:30';v.fin??='13:30';v.svc??=30;v.ini??='cifp';v.vue??='cifp';
   if(!v.rondas){v.rondas={r1:{nombre:'Ronda 1',sel:v.sel||null,dias:(v.plan||[]).map((d,i)=>({paradas:d.paradas,horas:{},fecha:v.fechas?.[i]||''}))}};v.actual='r1';delete v.plan;delete v.sel;delete v.fechas}
   for(const r of Object.values(v.rondas)){if(!r.excl){r.excl=[];r.extra=[];delete r.sel}} // antes la lista se congelaba la 1ª vez
   if(!v.rondas[v.actual])v.actual=Object.keys(v.rondas)[0];return v}
+// hora de entrada de la empresa: la que pongas a mano o, si no, la del horario de GDCAN del alumnado (la más temprana de ese día)
+const DSEM=['domingo','lunes','martes','miercoles','jueves','viernes','sabado'];
+const h1=x=>{const m=String(x||'').match(/(\d{1,2})[:.](\d{2})/);return m?String(+m[1]).padStart(2,'0')+':'+m[2]:''};
+function entradaGd(eid,fecha){const als=visEmpresas().get(eid)||[];const dn=fecha?DSEM[new Date(fecha+'T12:00').getDay()]:null;let b='';
+  for(const aid of als)for(const h of gdDe(aid)?.ficha?.horario||[]){if(dn&&!GEO.norm(h.dia||'').startsWith(dn.slice(0,3)))continue;const t=h1(h.manana)||h1(h.tarde);if(t&&(!b||t<b))b=t}
+  return b||(dn?entradaGd(eid,null):'')}
+const entradaDe=(eid,fecha)=>S.emp[eid]?.horaEntrada||entradaGd(eid,fecha);
+const entradasDia=d=>Object.fromEntries(d.paradas.map(e=>[e,entradaDe(e,d.fecha)]));
 const RD=()=>{const v=V();return v.rondas[v.actual]};
 // Empresas de la ronda = las que tienen alumnado asignado AHORA (menos las que desmarques) + las que añadas a mano
 function selDe(r){const EM=visEmpresas(),s=new Set([...EM.keys()].filter(e=>!r.excl.includes(e)));for(const e of r.extra)if(S.emp[e])s.add(e);return[...s]}
@@ -779,10 +793,12 @@ function tramo(r,a,b){const M=r.M;if(!M)return null;const i=a==null?0:M.ids.inde
 // simula un día: llegada a cada parada, esperas y retrasos respecto a la hora acordada
 function simDia(r,d){const v=V(),svc=+v.svc||0;let t=toMin(v.salida),km=0,prev=extremo(d,'ini'),falta=false,tarde=0;const P=[];const fin=extremo(d,'vue');
   for(const e of d.paradas){const lg=tramo(r,prev,e);if(!lg)falta=true;t+=lg?.min||0;km+=lg?.km||0;let espera=0,retraso=0;const h=d.horas?.[e];
-    if(h){const hm=toMin(h);if(t<hm){espera=hm-t;t=hm}else if(t>hm+1){retraso=t-hm;tarde+=retraso}}P.push({e,lg,llegada:t,espera,retraso});t+=svc;prev=e}
+    const ap=h?'':(d.ent?d.ent[e]:entradaDe(e,d.fecha));
+    if(h){const hm=toMin(h);if(t<hm){espera=hm-t;t=hm}else if(t>hm+1){retraso=t-hm;tarde+=retraso}}else if(ap){const am=toMin(ap);if(t<am){espera=am-t;t=am}}
+    P.push({e,lg,llegada:t,espera,retraso,ap});t+=svc;prev=e}
   const vu=d.paradas.length?tramo(r,prev,fin):{min:0,km:0};if(!vu)falta=true;t+=vu?.min||0;km+=vu?.km||0;return{P,vuelta:t,vu,km,falta,tarde}}
-function costeOrden(r,d,orden){const s=simDia(r,{...d,paradas:orden});let viaje=0;for(const p of s.P)viaje+=p.lg?.min||0;return viaje+(s.vu?.min||0)+s.tarde*1000}
-function optimizarDia(r,d){const P=d.paradas;if(P.length<2)return P;const c=o=>costeOrden(r,d,o);
+function costeOrden(r,d,orden){const s=simDia(r,{...d,paradas:orden});return s.vuelta+s.tarde*1000}
+function optimizarDia(r,d){const P=d.paradas;if(P.length<2)return P;d={...d,ent:entradasDia(d)};const c=o=>costeOrden(r,d,o);
   if(P.length<=8){let b=P,bc=c(P);const perm=(a,l)=>{if(l===a.length){const x=c(a);if(x<bc){bc=x;b=[...a]}return}for(let i=l;i<a.length;i++){[a[l],a[i]]=[a[i],a[l]];perm(a,l+1);[a[l],a[i]]=[a[i],a[l]]}};perm([...P],0);return b}
   let b=[...P],ok=true;while(ok){ok=false;for(let i=0;i<b.length-1;i++)for(let j=i+1;j<b.length;j++){const x=[...b.slice(0,i),...b.slice(i,j+1).reverse(),...b.slice(j+1)];if(c(x)<c(b)-.01){b=x;ok=true}}}return b}
 function planificar(M,n,svc,max,o=0,dd=0){const T=M.T,ct=r=>{let t=T[o][r[0]];for(let k=1;k<r.length;k++)t+=T[r[k-1]][r[k]];return t+T[r[r.length-1]][dd]+svc*r.length};
@@ -819,7 +835,8 @@ async function calcVisitas(){const v=V(),r=RD();const ids=selDe(r).filter(id=>S.
   if(await asegurarMatriz()){const M=r.M,ci=casaOk()?M.ids.indexOf('@casa')+1:-1,idx=[0,...ids.map(id=>M.ids.indexOf(id)+1),...(ci>0?[ci]:[])],sub={T:idx.map(i=>idx.map(j=>M.T[i][j]))};
     const ext=k=>v[k]==='casa'&&ci>0?ids.length+1:0;
     const dias=planificar(sub,ids.length,+v.svc||0,toMin(v.fin)-toMin(v.salida),ext('ini'),ext('vue')).map(rr=>rr.map(k=>ids[k-1]));
-    r.dias=dias.map((p,i)=>({paradas:p,horas:{},fecha:r.dias[i]?.fecha||'',ini:r.dias[i]?.ini,vue:r.dias[i]?.vue}));guardaV()}
+    const hv={};for(const d of r.dias)Object.assign(hv,d.horas||{});
+    r.dias=dias.map((p,i)=>{const h={};for(const e of p)if(hv[e])h[e]=hv[e];const d={paradas:p,horas:h,fecha:r.dias[i]?.fecha||'',ini:r.dias[i]?.ini,vue:r.dias[i]?.vue};d.paradas=optimizarDia(r,d);return d});guardaV()}
   vCalc=false;renderVisitas();dibujarVisitas()}
 function abrirVisitas(){renderVisitas();setTimeout(async()=>{if(!window.L||!$('#vmap'))return;if(!vmap){vmap=L.map('vmap',{zoomSnap:.5}).setView([28.67,-17.86],10.5);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(vmap);vcapa=L.layerGroup().addTo(vmap)}vmap.invalidateSize();dibujarVisitas();
@@ -828,7 +845,8 @@ function renderVisitas(){const box=$('#visBox');if(!box)return;const v=V(),r=RD(
   const SEL=selDe(r),sel=new Set(SEL),ids=[...new Set([...EM.keys(),...SEL])].filter(id=>S.emp[id]);const enDia=new Set(r.dias.flatMap(d=>d.paradas));
   const sinGeo=ids.filter(id=>sel.has(id)&&!S.emp[id].geo),sueltas=SEL.filter(id=>S.emp[id]&&!enDia.has(id)&&S.emp[id].geo);
   const fila=id=>{const e=S.emp[id],als=EM.get(id)||[],u=ultimaVisita(als),tur=[...new Set(als.map(a=>TURNO_A[S.alu[a].turno]).filter(x=>x&&x!=='Indiferente'))];
-    return`<label class="vrow"><input type="checkbox" data-vsel="${id}"${sel.has(id)?' checked':''}><span><b>${esc(e.nombre)}</b><small>${esc(e.municipio||'')}${als.length?' · '+als.length+' alumno(s)':''}${tur.length?' · turno de '+esc(tur.join('/').toLowerCase()):''}${u?' · visitada '+fmtD(u):''}${e.geo?'':' · <span style="color:var(--bai)">sin ubicar</span>'}</small></span></label>`};
+    return`<label class="vrow"><input type="checkbox" data-vsel="${id}"${sel.has(id)?' checked':''}><span><b>${esc(e.nombre)}</b><small>${esc(e.municipio||'')}${als.length?' · '+als.length+' alumno(s)':''}${tur.length?' · turno de '+esc(tur.join('/').toLowerCase()):''}${u?' · visitada '+fmtD(u):''}${e.geo?'':' · <span style="color:var(--bai)">sin ubicar</span>'}</small>
+      <span class="vent">Entra a las <input type="time" data-vent="${id}" value="${esc(entradaDe(id))}" aria-label="Hora de entrada de ${esc(e.nombre)}"><small>${e.horaEntrada?'(a mano)':entradaGd(id)?'(GDCAN)':''}</small></span></span></label>`};
   const ops=Object.entries(v.rondas).map(([k,x])=>`<option value="${k}"${k===v.actual?' selected':''}>${esc(x.nombre)}</option>`).join('');
   box.innerHTML=`<div class="card vronda"><div class="row"><select id="vRonda" style="flex:1 1 180px;margin:0">${ops}</select><input id="vNom" value="${esc(r.nombre)}" aria-label="Nombre de la ronda" style="flex:1 1 180px;margin:0">
     <button class="sec" id="vNueva">+ Nueva ronda</button>${Object.keys(v.rondas).length>1?'<button class="danger" id="vBorra">Borrar ronda</button>':''}</div>
@@ -845,7 +863,7 @@ function renderVisitas(){const box=$('#visBox');if(!box)return;const v=V(),r=RD(
       <p class="note">${v.casa?.lat?'✓ Ubicada':'Sin ubicar: las rutas empiezan y acaban en el CIFP.'}</p>
       ${casaOk()?`<div class="grid"><label>Por defecto, salir de<select data-vk="ini"><option value="cifp"${v.ini!=='casa'?' selected':''}>CIFP</option><option value="casa"${v.ini==='casa'?' selected':''}>Casa</option></select></label><label>Por defecto, volver a<select data-vk="vue"><option value="cifp"${v.vue!=='casa'?' selected':''}>CIFP</option><option value="casa"${v.vue==='casa'?' selected':''}>Casa</option></select></label></div>`:''}</div>
       <button id="vCalc" style="margin-top:12px;width:100%">${vCalc?'Calculando…':vSeguro?'¿Rehacer todos los días? Pulsa otra vez':r.dias.length?'Proponer días y orden de nuevo':'Proponer días y orden'}</button>
-      <p class="note">Propone el reparto con menos días y menos tiempo de coche. Después puedes cambiarlo todo a mano.</p></div>
+      <p class="note">Propone el reparto con menos días y menos tiempo de coche, y ordena cada día según la hora de entrada de cada empresa (no llegas antes de que empiecen). Después puedes cambiarlo todo a mano.</p></div>
     <p class="note" style="margin-top:10px">Comisión de servicio en GDCAN: registra cada visita <b>el mismo día</b> (no admite fechas pasadas). Los km de cada tramo son los que te pedirá.</p>
   </div><div><div id="vmap"></div>
     ${sueltas.length?`<div class="card vdia"><h2>Sin día</h2><p class="note">Marcadas pero sin día asignado.</p><ol class="vtl">${sueltas.map(e=>`<li><span class="vh">—</span><div><b>${esc(S.emp[e].nombre)}</b><div class="vctl">${moverSel(-1,e,r.dias.length)}</div></div></li>`).join('')}</ol></div>`:''}
@@ -854,7 +872,7 @@ const moverSel=(i,e,n)=>`<select data-vmove="${i}:${e}" class="vmv"><option valu
 function diaHTML(r,d,i){const v=V(),c=DIA_COL[i%DIA_COL.length],s=simDia(r,d),n=r.dias.length,EM=visEmpresas();const tarde=s.vuelta>toMin(v.fin);
   const L2=s.P.map((p,k)=>{const e=S.emp[p.e],als=EM.get(p.e)||[];const tut=(e?.contactos||[]).find(x=>/tutor/i.test(x.rol))||(e?.contactos||[])[0];
     return`<li draggable="true" data-vst="${i}:${k}"><span class="vh"><span class="vgrip" aria-hidden="true">⋮⋮</span>${deMin(p.llegada)}</span><div><b>${esc(e?.nombre||'?')}</b>
-      <small>${p.lg?fmtKm(p.lg.km)+' · '+fmtMin(p.lg.min)+' desde '+(k?'la anterior':extremo(d,'ini')?'casa':'el CIFP'):'calculando tramo…'}${p.espera>0?` · <span style="color:var(--wai)">esperas ${fmtMin(p.espera)}</span>`:''}${p.retraso>0?` · <span style="color:var(--bai)">llegas ${fmtMin(p.retraso)} tarde</span>`:''}${als.length?' · '+als.map(a=>esc(S.alu[a].nombre.split(',').reverse().join(' ').trim())).join(', '):''}${tut?.telefono?` · <a href="tel:${esc(tut.telefono.replace(/\s/g,''))}">${esc(tut.nombre||'tutor')} ${esc(tut.telefono)}</a>`:''}</small>
+      <small>${p.lg?fmtKm(p.lg.km)+' · '+fmtMin(p.lg.min)+' desde '+(k?'la anterior':extremo(d,'ini')?'casa':'el CIFP'):'calculando tramo…'}${p.ap?' · entra '+p.ap:''}${p.espera>0?` · <span style="color:var(--wai)">esperas ${fmtMin(p.espera)}</span>`:''}${p.retraso>0?` · <span style="color:var(--bai)">llegas ${fmtMin(p.retraso)} tarde</span>`:''}${als.length?' · '+als.map(a=>esc(S.alu[a].nombre.split(',').reverse().join(' ').trim())).join(', '):''}${tut?.telefono?` · <a href="tel:${esc(tut.telefono.replace(/\s/g,''))}">${esc(tut.nombre||'tutor')} ${esc(tut.telefono)}</a>`:''}</small>
       <div class="vctl"><button class="ghost vup" data-vup="${i}:${k}" ${k?'':'disabled'} aria-label="Subir">↑</button><button class="ghost vup" data-vdn="${i}:${k}" ${k<s.P.length-1?'':'disabled'} aria-label="Bajar">↓</button>
         <label class="vhora" title="Hora acordada con la empresa"><span>Hora acordada</span><input type="time" data-vhora="${i}:${p.e}" value="${esc(d.horas?.[p.e]||'')}"></label>${moverSel(i,p.e,n)}</div></div></li>`}).join('');
   const o=ptDe(extremo(d,'ini')),de=ptDe(extremo(d,'vue')),pts=[o,...d.paradas.map(e=>S.emp[e]?.geo).filter(Boolean),de];
@@ -885,6 +903,7 @@ function moverA(r,e,dest,pos){quitaDeDias(r,e);if(dest==='x'){excluir(r,e);retur
 document.addEventListener('change',ev=>{const t=ev.target;if(!t.closest('#visBox'))return;const v=V(),r=RD();
   if(t.id==='vRonda'){v.actual=t.value;guardaV();renderVisitas();dibujarVisitas();asegurarMatriz().then(ok=>{if(ok){renderVisitas();dibujarVisitas()}});return}
   if(t.id==='vNom'){r.nombre=t.value.trim()||r.nombre;guardaV();renderVisitas();return}
+  if(t.dataset.vent){const id=t.dataset.vent,e=S.emp[id];if(t.value&&t.value!==entradaGd(id))e.horaEntrada=t.value;else delete e.horaEntrada;save('empresas',id);trasCambio();return}
   if(t.dataset.vsel){const e=t.dataset.vsel;t.checked?incluir(r,e):excluir(r,e);trasCambio();return}
   if(t.id==='vAdd'&&t.value){incluir(r,t.value);trasCambio();return}
   if(t.dataset.vk){v[t.dataset.vk]=t.dataset.vk==='svc'?+t.value:t.value;guardaV();renderVisitas();dibujarVisitas();return}
@@ -900,7 +919,7 @@ document.addEventListener('click',ev=>{const t=ev.target.closest('button');if(!t
   if(t.id==='vNueva'){const id='r'+Date.now().toString(36);v.rondas[id]={nombre:'Ronda '+(Object.keys(v.rondas).length+1),excl:[],extra:[],dias:[]};v.actual=id;guardaV();renderVisitas();dibujarVisitas();return}
   if(t.id==='vBorra'){if(t.dataset.ok){delete v.rondas[v.actual];v.actual=Object.keys(v.rondas)[0];guardaV();renderVisitas();dibujarVisitas()}else{t.dataset.ok=1;t.textContent='¿Seguro? Pulsa otra vez'}return}
   if(t.dataset.vup||t.dataset.vdn){const[i,k]=(t.dataset.vup||t.dataset.vdn).split(':').map(Number);const P=r.dias[i].paradas,j=t.dataset.vup?k-1:k+1;[P[k],P[j]]=[P[j],P[k]];trasCambio();return}
-  if(t.dataset.vopt!=null){const d=r.dias[+t.dataset.vopt];if(!r.M){toast('Calculando tramos…');asegurarMatriz().then(ok=>ok&&t.click());return}d.paradas=optimizarDia(r,d);trasCambio();toast('Orden con menos tiempo de coche'+(Object.keys(d.horas||{}).length?' (respetando las horas acordadas)':''));return}
+  if(t.dataset.vopt!=null){const d=r.dias[+t.dataset.vopt];if(!r.M){toast('Calculando tramos…');asegurarMatriz().then(ok=>ok&&t.click());return}d.paradas=optimizarDia(r,d);trasCambio();toast('Orden con la vuelta más temprana, respetando horas de entrada y acordadas');return}
   const i=+(t.dataset.vhecho??t.dataset.vcopy),d=r.dias?.[i];if(!d||(t.dataset.vhecho==null&&t.dataset.vcopy==null))return;const EM=visEmpresas();
   if(t.dataset.vhecho!=null){const f=d.fecha||hoyISO();let n=0;for(const e of d.paradas)for(const aid of EM.get(e)||[]){const s=segDe(S.alu[aid]);if(!s.contactos.some(c=>c.fecha===f&&c.tipo==='Visita')){s.contactos.push({fecha:f,tipo:'Visita',con:'Tutor de empresa',notas:'Visita a '+S.emp[e].nombre});save('alumnos',aid);n++}}
     toast(n?`Visita anotada en ${n} alumno(s) con fecha ${fmtD(f)}`:'Ya estaban anotadas');renderVisitas();return}
